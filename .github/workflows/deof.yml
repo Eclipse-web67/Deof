@@ -1,6 +1,9 @@
 name: IPA Deobfuscation
 
 on:
+  pull_request:
+    paths:
+      - '.github/workflows/**'
   workflow_dispatch:
     inputs:
       tag:
@@ -28,7 +31,24 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check shell script syntax
+        run: |
+          bash -n .github/workflows/prepare.sh
+          bash -n .github/workflows/slice.sh
+          bash -n .github/workflows/merge.sh
+      - name: Run ShellCheck
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq shellcheck
+          shellcheck --severity=error .github/workflows/prepare.sh .github/workflows/slice.sh .github/workflows/merge.sh
+
   prepare:
+    needs: validate
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     outputs:
