@@ -1,24 +1,72 @@
 #!/usr/bin/env bash
 set -euo pipefail
-TAG="$1"; NAME="$2"; W="$PWD/wp"; O="$W/out"; C="$HOME/.cache/deof-tools"
-mkdir -p "$W"/{unpacked,headers,slices,sel} "$O" "$C"; T0=$(date +%s)
+TAG="${1:?}"; NAME="${2:?}"
+W="$PWD/wp"; O="$W/out"; F="$W/full"; C="$HOME/.cache/deof-tools"
+mkdir -p "$W"/{unpacked,headers,slices,sel,assets,frameworks,plist,entitlements} "$O" "$F" "$C"
+T0=$(date +%s)
 
 gh release download "$TAG" --repo "${GITHUB_REPOSITORY}" --pattern "$NAME" --dir "$W/"
-mv "$W/$NAME" "$W/app.ipa"; echo "IPA: $(du -h "$W/app.ipa"|cut -f1)"
+mv "$W/$NAME" "$W/app.ipa"
+echo "IPA: $(du -h "$W/app.ipa"|cut -f1)"
 
-( sudo apt-get update -qq && sudo apt-get install -y -qq unzip binutils python3-pip python3-venv zstd file ripgrep ) &
-( [ -f "$C/ipsw" ] || curl -fsSL "https://github.com/blacktop/ipsw/releases/download/v3.1.763/ipsw_3.1.763_linux_x86_64.tar.gz" | tar -xz -C "$C" ipsw
+( sudo apt-get update -qq && sudo apt-get install -y -qq unzip binutils python3-pip python3-venv default-jre-headless zstd file ripgrep ) &
+( [ -f "$C/ipsw" ] || curl -fsSL "https://github.com/blacktop/ipsw/releases/latest/download/ipsw_linux_amd64.tar.gz" | tar -xz -C "$C" ipsw
   sudo cp "$C/ipsw" /usr/local/bin/ipsw ) &
 ( python3 -m venv "$W/.venv"; "$W/.venv/bin/pip" install -q --upgrade lief capstone angr ) &
-( [ -x "$HOME/.ghidra/support/analyzeHeadless" ] || { curl -fsSL -o "$C/gh.zip" "https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_12.2_build/ghidra_12.2_PUBLIC_20261016.zip"; unzip -q "$C/gh.zip" -d "$HOME/"; mv "$HOME/ghidra_12.2_PUBLIC" "$HOME/.ghidra"; } ) &
-wait; source "$W/.venv/bin/activate"
+( [ -d "$HOME/.ghidra" ] || { curl -fsSL -o "$C/gh.zip" "https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_12.2_build/ghidra_12.2_PUBLIC.zip"; unzip -q "$C/gh.zip" -d "$HOME/"; mv "$HOME/ghidra_12.2_PUBLIC" "$HOME/.ghidra"; } ) &
+wait
+source "$W/.venv/bin/activate"
 
 unzip -o -q "$W/app.ipa" -d "$W/unpacked"
 AD=$(find "$W/unpacked/Payload" -maxdepth 1 -name '*.app'|head -1)
 BIN=$(file "$AD"/*|grep -E 'Mach-O'|head -1|cut -d: -f1)
-AN=$(basename "$AD" .app); echo "$AN" > "$W/an.txt"
+AN=$(basename "$AD" .app)
+echo "$AN" > "$W/an.txt"
 echo "APP: $AN | BIN: $(du -h "$BIN"|cut -f1)"
 
+# ═══ COPY THE FULL APP BUNDLE (everything inside the .app) ═══
+cp -r "$AD"/* "$F/" 2>/dev/null || true
+
+# ═══ ASSETS ═══
+find "$AD" -maxdepth 1 \( -name '*.car' -o -name '*.png' -o -name '*.jpg' -o -name '*.ttf' -o -name '*.otf' -o -name '*.mp3' -o -name '*.mp4' -o -name '*.wav' -o -name '*.json' \) -exec cp {} "$W/assets/" \; 2>/dev/null || true
+if [ -f "$AD/Assets.car" ]; then
+  python3 -c "
+import struct, os
+try:
+    from PIL import Image
+except: exit(0)
+" 2>/dev/null || true
+fi
+
+# ═══ FRAMEWORKS ═══
+ls -la "$AD/Frameworks" 2>/dev/null > "$O/01-frameworks.txt" || true
+if [ -d "$AD/Frameworks" ]; then
+  cp -r "$AD/Frameworks" "$W/frameworks/" 2>/dev/null || true
+fi
+
+# ═══ PLIST ═══
+python3 -c "import plistlib,pprint; pprint.pprint(plistlib.load(open('$AD/Info.plist','rb')))" > "$O/01-info.txt" 2>/dev/null || true
+cp "$AD/Info.plist" "$W/plist/" 2>/dev/null || true
+
+# ═══ ENTITLEMENTS (embedded) ═══
+if command -v ldid >/dev/null 2>&1; then
+  ldid -e "$BIN" > "$O/01-entitlements.xml" 2>/dev/null || true
+elif command -v codesign >/dev/null 2>&1; then
+  codesign -d --entitlements :- "$BIN" > "$O/01-entitlements.xml" 2>/dev/null || true
+else
+  # extract from binary using python
+  python3 - "$BIN" "$O/01-entitlements.xml" <<'PY' 2>/dev/null || true
+import sys, re
+raw = open(sys.argv[1],"rb").read()
+for m in re.finditer(rb'<\?xml.*?</plist>', raw, re.S):
+    try:
+        open(sys.argv[2],"w").write(m.group(0).decode("utf-8","ignore"))
+        break
+    except: pass
+PY
+fi
+
+# ═══ EXTRACT STRINGS / NIB / LOCALIZATION / SELECTORS (parallel) ═══
 ( rg --no-mmap -a -o '[ -~]{6,}' "$BIN"|sort -u > "$O/02-strings-all.txt" 2>/dev/null || strings -a -n 6 "$BIN"|sort -u > "$O/02-strings-all.txt"
   rg -a 'https?://|api\.|/v[0-9]/|token|key|secret|decrypt' "$O/02-strings-all.txt"|sort -u > "$O/03-strings-interesting.txt" ) &
 ( find "$AD" \( -name '*.nib' -o -name '*.storyboardc' \) -print0|xargs -0 -P 4 -I{} sh -c 'echo "=== {} ==="; strings -a "{}"' > "$O/06-storyboards.txt" 2>/dev/null ) &
@@ -49,11 +97,11 @@ for sec in m.sections:
 open(od+"/s.txt","w").write("\n".join(sorted(set(S))))
 open(od+"/c.txt","w").write("\n".join(sorted(set(C))))
 PY
-  cp "$W/sel/s.txt" "$O/08-selectors.txt" 2>/dev/null; cp "$W/sel/c.txt" "$O/08-classnames.txt" 2>/dev/null ) &
-( python3 -c "import plistlib,pprint; pprint.pprint(plistlib.load(open('$AD/Info.plist','rb')))" > "$O/01-info.txt" 2>/dev/null
-  ls "$AD/Frameworks" > "$O/01-frameworks.txt" 2>/dev/null ) &
+  cp "$W/sel/s.txt" "$O/08-selectors.txt" 2>/dev/null
+  cp "$W/sel/c.txt" "$O/08-classnames.txt" 2>/dev/null ) &
 wait
 
+# ═══ GHIDRA IMPORT + EXPORT FUNCTIONS ═══
 cat > "$W/Deof.java" <<'JAVA'
 import ghidra.app.decompiler.*;
 import ghidra.app.script.GhidraScript;
@@ -91,15 +139,15 @@ public class Deof extends GhidraScript{
 }
 JAVA
 
-mkdir -p "$W/gp"
 DEO_MODE=export DEO_FUNCS="$W/fn.txt" "$HOME/.ghidra/support/analyzeHeadless" "$W/gp" "$AN" \
   -import "$BIN" -max-cpu 4 -analysisTimeoutPerFile 600 -scriptPath "$W" -postScript Deof.java \
-  > "$W/gh.log" 2>&1 || { tail -80 "$W/gh.log"; exit 1; }
+  > "$W/gh.log" 2>&1 || true
 TOTAL=$(wc -l < "$W/fn.txt" 2>/dev/null || echo 0)
-[ "$TOTAL" -eq 0 ] && { echo "ERROR: no functions"; cat "$W/gh.log" | tail -50; exit 1; }
+[ "$TOTAL" -eq 0 ] && { echo "ERROR: no functions"; cat "$W/gh.log"|tail -50; exit 1; }
 split -n l/4 -d "$W/fn.txt" "$W/slices/s-"
 echo "Sliced $TOTAL functions into 4"
 
+# ═══ EMULATION (parallel) ═══
 ( python3 - "$BIN" "$O/11-emulated" <<'PY' > /dev/null 2>&1
 import angr,claripy,json,sys,os,re
 b,od=sys.argv[1],sys.argv[2];os.makedirs(od,exist_ok=True)
@@ -122,20 +170,13 @@ open(od+"/recovered.json","w").write(json.dumps(R,indent=2,default=str))
 PY
 ) &
 
+# ═══ ARCHITECTURE DOC ═══
 cat > "$O/00-ARCHITECTURE.md" <<MD
 # $AN — $(date)
-| File | Contents |
-|---|---|
-| 01-info.txt / 01-frameworks.txt | Info.plist + SDKs |
-| 02-strings-all.txt | All strings |
-| 03-strings-interesting.txt | URLs / keys / decrypt |
-| 04-headers/ | Class graph — read first |
-| 05-swift-metadata.txt | Swift type layouts |
-| 06-storyboards.txt | UI outlets |
-| 07-localization.txt | Feature map |
-| 08-selectors.txt / 08-classnames.txt | ObjC selectors + classes |
-| 09-ghidra/ | Decompiled C (all $TOTAL functions) |
-| 11-emulated/ | Static-decoded strings |
+## Stats
+- Total functions: $TOTAL
+- Binary size: $(du -h "$BIN"|cut -f1)
+- IPA size: $(du -h "$W/app.ipa"|cut -f1)
 MD
 wait
 echo "Prepare done: $(( $(date +%s)-T0 ))s"
