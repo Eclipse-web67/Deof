@@ -50,28 +50,26 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     steps:
-      - name: Create a Ghidra-like fixture and stage it
+      - name: Create a Ghidra-like fixture and package it
         run: |
-          mkdir -p "$HOME/.ghidra/support" wp/ghidra
+          mkdir -p "$HOME/.ghidra/support"
           printf '#!/usr/bin/env bash\necho artifact-round-trip-ok\n' > "$HOME/.ghidra/support/analyzeHeadless"
           chmod +x "$HOME/.ghidra/support/analyzeHeadless"
-          cp -a "$HOME/.ghidra/." wp/ghidra/
-          test -x wp/ghidra/support/analyzeHeadless
+          tar -czf ghidra-tools.tar.gz -C "$HOME" .ghidra
+          tar -tzf ghidra-tools.tar.gz | grep -qx .ghidra/support/analyzeHeadless
       - uses: actions/upload-artifact@v4
         with:
           name: test-ghidra-tools
-          path: wp/ghidra
+          path: ghidra-tools.tar.gz
           if-no-files-found: error
           retention-days: 1
       - uses: actions/download-artifact@v4
         with:
           name: test-ghidra-tools
-          path: ghidra
-      - name: Verify worker restoration
+          path: downloaded
+      - name: Verify worker restoration preserves executable permissions
         run: |
-          test -x ghidra/support/analyzeHeadless
-          mkdir -p "$HOME/.ghidra"
-          cp -a ghidra/. "$HOME/.ghidra/"
+          tar -xzf downloaded/ghidra-tools.tar.gz -C "$HOME"
           test -x "$HOME/.ghidra/support/analyzeHeadless"
           "$HOME/.ghidra/support/analyzeHeadless" | grep -qx artifact-round-trip-ok
 
@@ -110,15 +108,15 @@ jobs:
           path: wp/full
           retention-days: 3
           if-no-files-found: error
-      - name: Stage Ghidra for artifact upload
+      - name: Package Ghidra for artifact upload
         run: |
           test -x "$HOME/.ghidra/support/analyzeHeadless"
-          mkdir -p wp/ghidra
-          cp -a "$HOME/.ghidra/." wp/ghidra/
+          tar -czf wp/ghidra-tools.tar.gz -C "$HOME" .ghidra
+          tar -tzf wp/ghidra-tools.tar.gz | grep -qx .ghidra/support/analyzeHeadless
       - uses: actions/upload-artifact@v4
         with:
           name: TEMP-Ghidra-Tools
-          path: wp/ghidra
+          path: wp/ghidra-tools.tar.gz
           retention-days: 1
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
@@ -158,12 +156,12 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: TEMP-Ghidra-Tools
-          path: ghidra
+          path: ghidra-artifact
       - name: Install transferred Ghidra
         run: |
-          test -x ghidra/support/analyzeHeadless
-          mkdir -p "$HOME/.ghidra"
-          cp -a ghidra/. "$HOME/.ghidra/"
+          test -s ghidra-artifact/ghidra-tools.tar.gz
+          tar -xzf ghidra-artifact/ghidra-tools.tar.gz -C "$HOME"
+          test -x "$HOME/.ghidra/support/analyzeHeadless"
       - uses: actions/download-artifact@v4
         with:
           name: TEMP-Ghidra-Database
