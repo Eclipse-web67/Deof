@@ -26,10 +26,8 @@ jobs:
 
       - uses: actions/cache@v4
         with:
-          path: |
-            ~/.cache/deof-tools
-            ~/.ghidra
-          key: deof-tools-ghidra-v1
+          path: ~/.ghidra
+          key: deof-ghidra-v1
 
       - name: Prepare IPA and Ghidra project
         env:
