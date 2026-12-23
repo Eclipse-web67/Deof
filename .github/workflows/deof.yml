@@ -81,10 +81,15 @@ jobs:
           path: wp/full
           retention-days: 3
           if-no-files-found: error
+      - name: Stage Ghidra for artifact upload
+        run: |
+          test -x "$HOME/.ghidra/support/analyzeHeadless"
+          mkdir -p wp/ghidra
+          cp -a "$HOME/.ghidra/." wp/ghidra/
       - uses: actions/upload-artifact@v4
         with:
           name: TEMP-Ghidra-Tools
-          path: ~/.ghidra
+          path: wp/ghidra
           retention-days: 1
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
@@ -124,7 +129,12 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: TEMP-Ghidra-Tools
-          path: ~/.ghidra
+          path: ghidra
+      - name: Install transferred Ghidra
+        run: |
+          test -x ghidra/support/analyzeHeadless
+          mkdir -p "$HOME/.ghidra"
+          cp -a ghidra/. "$HOME/.ghidra/"
       - uses: actions/download-artifact@v4
         with:
           name: TEMP-Ghidra-Database
