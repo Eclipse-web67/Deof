@@ -30,10 +30,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
       - uses: actions/cache@v4
         with:
           path: ~/.ghidra
-          key: deof-ghidra-v1
+          key: deof-ghidra-v12.2
 
       - name: Prepare IPA and Ghidra project
         env:
@@ -78,20 +83,25 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
       - name: Restore or install Ghidra
         uses: actions/cache@v4
         with:
           path: ~/.ghidra
-          key: deof-ghidra-v1
+          key: deof-ghidra-v12.2
 
       - name: Install Ghidra when cache is empty
         shell: bash
         run: |
           if [ ! -x "$HOME/.ghidra/support/analyzeHeadless" ]; then
             mkdir -p "$HOME/.cache/deof-tools"
-            curl -fsSL -o "$HOME/.cache/deof-tools/ghidra.zip"               "https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_11.0.3_build/ghidra_11.0.3_PUBLIC_20240410.zip"
+            curl -fsSL -o "$HOME/.cache/deof-tools/ghidra.zip"               "https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_12.2_build/ghidra_12.2_PUBLIC_20261016.zip"
             unzip -q "$HOME/.cache/deof-tools/ghidra.zip" -d "$HOME"
-            mv "$HOME/ghidra_11.0.3_PUBLIC" "$HOME/.ghidra"
+            mv "$HOME/ghidra_12.2_PUBLIC" "$HOME/.ghidra"
           fi
           test -x "$HOME/.ghidra/support/analyzeHeadless"
 
