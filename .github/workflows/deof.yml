@@ -24,6 +24,7 @@ on:
         options: ['1', '2', '4', '8']
 
 permissions:
+  actions: read
   contents: read
 
 concurrency:
@@ -46,7 +47,7 @@ jobs:
           sudo apt-get install -y -qq shellcheck
           shellcheck --severity=error .github/workflows/prepare.sh .github/workflows/slice.sh .github/workflows/merge.sh
 
-  test-ghidra-artifact:
+  test-ghidra-artifact-upload:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     steps:
@@ -63,10 +64,19 @@ jobs:
           path: ghidra-tools.tar.gz
           if-no-files-found: error
           retention-days: 1
+
+  test-ghidra-artifact-download:
+    if: github.event_name == 'pull_request'
+    needs: test-ghidra-artifact-upload
+    runs-on: ubuntu-24.04
+    steps:
       - uses: actions/download-artifact@v4
         with:
           name: test-ghidra-tools
           path: downloaded
+          repository: ${{ github.repository }}
+          run-id: ${{ github.run_id }}
+          github-token: ${{ github.token }}
       - name: Verify worker restoration preserves executable permissions
         run: |
           tar -xzf downloaded/ghidra-tools.tar.gz -C "$HOME"
