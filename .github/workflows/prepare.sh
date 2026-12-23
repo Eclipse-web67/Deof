@@ -7,7 +7,7 @@ gh release download "$TAG" --repo "${GITHUB_REPOSITORY}" --pattern "$NAME" --dir
 mv "$W/$NAME" "$W/app.ipa"; echo "IPA: $(du -h "$W/app.ipa"|cut -f1)"
 
 ( sudo apt-get update -qq && sudo apt-get install -y -qq unzip binutils python3-pip python3-venv default-jre-headless zstd file ripgrep ) &
-( [ -f "$C/ipsw" ] || curl -fsSL "https://github.com/blacktop/ipsw/releases/latest/download/ipsw_linux_amd64.tar.gz" | tar -xz -C "$C" ipsw
+( [ -f "$C/ipsw" ] || curl -fsSL "https://github.com/blacktop/ipsw/releases/download/v3.1.763/ipsw_3.1.763_linux_x86_64.tar.gz" | tar -xz -C "$C" ipsw
   sudo cp "$C/ipsw" /usr/local/bin/ipsw ) &
 ( python3 -m venv "$W/.venv"; "$W/.venv/bin/pip" install -q --upgrade lief capstone angr ) &
 ( [ -d "$HOME/.ghidra" ] || { curl -fsSL -o "$C/gh.zip" "https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_11.0.3_build/ghidra_11.0.3_PUBLIC_20240410.zip"; unzip -q "$C/gh.zip" -d "$HOME/"; mv "$HOME/ghidra_11.0.3_PUBLIC" "$HOME/.ghidra"; } ) &
@@ -91,9 +91,10 @@ public class Deof extends GhidraScript{
 }
 JAVA
 
+mkdir -p "$W/gp"
 DEO_MODE=export DEO_FUNCS="$W/fn.txt" "$HOME/.ghidra/support/analyzeHeadless" "$W/gp" "$AN" \
   -import "$BIN" -max-cpu 4 -analysisTimeoutPerFile 600 -scriptPath "$W" -postScript Deof.java \
-  > "$W/gh.log" 2>&1 || true
+  > "$W/gh.log" 2>&1 || { tail -80 "$W/gh.log"; exit 1; }
 TOTAL=$(wc -l < "$W/fn.txt" 2>/dev/null || echo 0)
 [ "$TOTAL" -eq 0 ] && { echo "ERROR: no functions"; cat "$W/gh.log" | tail -50; exit 1; }
 split -n l/4 -d "$W/fn.txt" "$W/slices/s-"
