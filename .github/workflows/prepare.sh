@@ -244,6 +244,8 @@ public class Deof extends GhidraScript {
 }
 JAVA
 
+# Ghidra requires the project parent directory to exist before creating a project.
+mkdir -p "$W/gp"
 DEO_MODE=export DEO_FUNCS="$W/fn.txt" "$HOME/.ghidra/support/analyzeHeadless" "$W/gp" "$AN" \
   -import "$BIN" -max-cpu 4 -analysisTimeoutPerFile 600 -scriptPath "$W" -postScript Deof.java \
   > "$W/gh.log" 2>&1 || { tail -80 "$W/gh.log" >&2; exit 1; }
