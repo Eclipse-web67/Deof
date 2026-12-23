@@ -1,89 +1,76 @@
 #!/usr/bin/env bash
-set -euo pipefail
-AN="$1"
-W="$PWD/wf"; O="$W/out"
+set -Eeuo pipefail
 
-# Bring in the full app bundle
-mkdir -p "$O/15-Full-App-Bundle"
-cp -r "$W/full"/* "$O/15-Full-App-Bundle/" 2>/dev/null || true
+AN="${1:?Usage: merge.sh <app-name>}"
+W="$PWD/wf"
+O="$W/out"
+mkdir -p "$O/15-Full-App-Bundle" "$O/09-ghidra"
 
-# Merge decompiled parts
-mkdir -p "$O/09-ghidra"
-cp -r "$W/d"/* "$O/09-ghidra/" 2>/dev/null || true
+[[ -d "$W/out" ]] || { echo "ERROR: Prepared output directory is missing" >&2; exit 1; }
+[[ -d "$W/full" ]] || { echo "ERROR: Full app bundle artifact is missing" >&2; exit 1; }
+[[ -d "$W/d" ]] || { echo "ERROR: Decompiled worker artifacts are missing" >&2; exit 1; }
 
-# Plain-English guide
+cp -a "$W/full/." "$O/15-Full-App-Bundle/"
+cp -a "$W/d/." "$O/09-ghidra/"
+
+CFILES=$(find "$O/09-ghidra" -type f -name '*.c' | wc -l)
+if [[ "$CFILES" -eq 0 ]]; then
+  echo "ERROR: No decompiled C source files were produced by the workers." >&2
+  find "$O/09-ghidra" -maxdepth 2 -type f -print >&2
+  exit 1
+fi
+
 cat > "$O/START-HERE-GUIDE.txt" <<TXT
 =====================================================
-  FULL DEOBFUSCATION DUMP — READ THIS FIRST
+  IPA ANALYSIS BUNDLE — START HERE
 =====================================================
 
-► THE APP ITSELF
-  -----------------
-  15-Full-App-Bundle/
-    → The complete .app bundle, copied verbatim.
-    → Includes: Info.plist, binary, frameworks,
-      Assets.car, nibs, localization files, everything.
+15-Full-App-Bundle/
+  Original app bundle contents copied from the IPA.
 
-► THE SOURCE (ARCHITECTURE + LOGIC)
-  -----------------
-  04-headers/
-    → Every Swift/ObjC class & method — the skeleton.
-    → Biggest file = main class.
-  09-ghidra/
-    → Every function's body decompiled to C.
-  08-selectors.txt
-    → Every ObjC method name in the binary.
-  08-classnames.txt
-    → Every class name.
-  05-swift-metadata.txt
-    → Swift struct/enum layouts.
+09-ghidra/
+  Decompiled C output from the parallel Ghidra workers.
 
-► APP CONFIG
-  -----------------
-  01-info.txt         → Info.plist
-  01-frameworks.txt   → Linked SDKs
-  01-entitlements.xml → Permissions & sandbox
-  15-Full-App-Bundle/Info.plist
-    → Raw plist file
+04-headers/
+  Objective-C headers, when supported by ipsw.
 
-► ASSETS (in 15-Full-App-Bundle/)
-  -----------------
-  Assets.car        → Images (needs a .car decoder)
-  *.png / *.jpg     → Direct images
-  *.ttf / *.otf     → Fonts
-  *.mp3 / *.mp4     → Media
+08-selectors.txt / 08-classnames.txt
+  Objective-C selectors and class names, when available.
 
-► STRINGS
-  -----------------
-  02-strings-all.txt       → All strings
-  03-strings-interesting.txt → URLs, keys, endpoints
-  07-localization.txt      → Every user text = feature map
+05-swift-metadata.txt
+  Swift metadata reported by ipsw.
 
-► UI & LOGIC
-  -----------------
-  06-storyboards.txt  → UI outlets/actions
-  11-emulated/        → Strings recovered from decryptors
+01-info.txt
+  Parsed app Info.plist.
 
-► TIP
-  -----------------
-  Read order:
-   1. 00-ARCHITECTURE.md
-   2. 04-headers/ (biggest file first)
-   3. 15-Full-App-Bundle/Info.plist
-   4. 07-localization.txt
-   5. 09-ghidra/ for specific method bodies
+01-entitlements.xml
+  Embedded XML entitlements, when present.
+
+02-strings-all.txt / 03-strings-interesting.txt
+  Extracted printable strings and likely URL/configuration references.
+
+06-storyboards.txt / 07-localization.txt
+  UI and localization text extracted from the app bundle.
+
+11-emulated/
+  Optional angr analysis output. It may be empty if the binary or analysis
+  environment is unsupported.
+
+Read 00-ARCHITECTURE.md first. Results are static-analysis output and may
+contain incomplete or inaccurate decompilation.
 TXT
 
 {
   echo ""
-  echo "## Stats"
-  echo "- Functions decompiled: $(ls "$O/09-ghidra"|wc -l)"
-  echo "- Strings found: $(wc -l < "$O/02-strings-all.txt" 2>/dev/null||echo 0)"
-  echo "- Header files: $(find "$O/04-headers" -type f 2>/dev/null|wc -l)"
-  echo "- Full app bundle size: $(du -sh "$O/15-Full-App-Bundle"|cut -f1)"
+  echo "## Final bundle statistics"
+  echo "- Decompiled C files: $CFILES"
+  echo "- Header files: $(find "$O/04-headers" -type f 2>/dev/null | wc -l)"
+  echo "- Full app bundle size: $(du -sh "$O/15-Full-App-Bundle" | cut -f1)"
+  echo "- Completed worker markers: $(find "$O/09-ghidra" -name '_slice-*.txt' | wc -l)"
 } >> "$O/00-ARCHITECTURE.md"
 
 cd "$W"
-ZIP="${AN}-FULL-DUMP-$(date +%Y%m%d).zip"
+ZIP="$AN-FULL-DUMP-$(date -u +%Y%m%dT%H%M%SZ).zip"
 zip -qr "$ZIP" out
-echo "DONE: $W/$ZIP ($(du -h "$ZIP"|cut -f1))"
+[[ -s "$ZIP" ]] || { echo "ERROR: Final ZIP was not created" >&2; exit 1; }
+echo "DONE: $W/$ZIP ($(du -h "$ZIP" | cut -f1))"

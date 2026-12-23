@@ -1,182 +1,311 @@
 #!/usr/bin/env bash
-set -euo pipefail
-TAG="${1:?}"; NAME="${2:?}"
-W="$PWD/wp"; O="$W/out"; F="$W/full"; C="$HOME/.cache/deof-tools"
-mkdir -p "$W"/{unpacked,headers,slices,sel,assets,frameworks,plist,entitlements} "$O" "$F" "$C"
+set -Eeuo pipefail
+
+TAG="${1:?Usage: prepare.sh <release-tag> <ipa-filename> [workers]}"
+NAME="${2:?Usage: prepare.sh <release-tag> <ipa-filename> [workers]}"
+WORKERS="${3:-4}"
+[[ "$WORKERS" =~ ^(1|2|4|8)$ ]] || { echo "ERROR: workers must be one of 1, 2, 4, or 8" >&2; exit 2; }
+[[ "$NAME" == "$(basename -- "$NAME")" ]] || { echo "ERROR: IPA filename must not contain a path" >&2; exit 2; }
+
+W="$PWD/wp"
+O="$W/out"
+F="$W/full"
+C="$HOME/.cache/deof-tools"
 T0=$(date +%s)
+mkdir -p "$W"/{unpacked,headers,slices,sel,assets,frameworks,plist,entitlements} "$O" "$F" "$C"
 
-gh release download "$TAG" --repo "${GITHUB_REPOSITORY}" --pattern "$NAME" --dir "$W/"
+command -v gh >/dev/null || { echo "ERROR: GitHub CLI (gh) is unavailable on this runner" >&2; exit 1; }
+command -v curl >/dev/null || { echo "ERROR: curl is unavailable" >&2; exit 1; }
+
+echo "Downloading $NAME from release $TAG..."
+if ! gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$NAME" --dir "$W"; then
+  echo "ERROR: Could not download '$NAME' from release '$TAG'." >&2
+  echo "Available release assets:" >&2
+  gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' >&2 || true
+  exit 1
+fi
+[[ -s "$W/$NAME" ]] || { echo "ERROR: Downloaded IPA is missing or empty: $W/$NAME" >&2; exit 1; }
 mv "$W/$NAME" "$W/app.ipa"
-echo "IPA: $(du -h "$W/app.ipa"|cut -f1)"
+unzip -tq "$W/app.ipa"
+echo "IPA size: $(du -h "$W/app.ipa" | cut -f1)"
 
-( sudo apt-get update -qq && sudo apt-get install -y -qq unzip binutils python3-pip python3-venv default-jre-headless zstd file ripgrep ) &
-( [ -f "$C/ipsw" ] || curl -fsSL "https://github.com/blacktop/ipsw/releases/latest/download/ipsw_linux_amd64.tar.gz" | tar -xz -C "$C" ipsw
-  sudo cp "$C/ipsw" /usr/local/bin/ipsw ) &
-( python3 -m venv "$W/.venv"; "$W/.venv/bin/pip" install -q --upgrade lief capstone angr ) &
-( [ -d "$HOME/.ghidra" ] || { curl -fsSL -o "$C/gh.zip" "https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_12.2_build/ghidra_12.2_PUBLIC.zip"; unzip -q "$C/gh.zip" -d "$HOME/"; mv "$HOME/ghidra_12.2_PUBLIC" "$HOME/.ghidra"; } ) &
-wait
+echo "Installing system dependencies..."
+sudo apt-get update -qq
+sudo apt-get install -y -qq unzip binutils python3-pip python3-venv openjdk-21-jre-headless zstd file ripgrep zip
+
+install_ipsw() {
+  if [[ ! -x "$C/ipsw" ]]; then
+    echo "Installing ipsw..."
+    gh release download --repo blacktop/ipsw --pattern 'ipsw_*_linux_x86_64.tar.gz' --dir "$C"
+    local archive
+    archive=$(find "$C" -maxdepth 1 -type f -name 'ipsw_*_linux_x86_64.tar.gz' -print -quit)
+    [[ -n "$archive" ]] || { echo "ERROR: ipsw Linux archive was not downloaded" >&2; return 1; }
+    tar -xzf "$archive" -C "$C" ipsw
+  fi
+  [[ -s "$C/ipsw" ]] || { echo "ERROR: ipsw executable was not extracted" >&2; return 1; }
+  sudo install -m 0755 "$C/ipsw" /usr/local/bin/ipsw
+}
+
+install_ghidra() {
+  if [[ ! -x "$HOME/.ghidra/support/analyzeHeadless" ]]; then
+    echo "Installing Ghidra 12.2..."
+    local archive="$C/ghidra_12.2_PUBLIC_20261016.zip"
+    local url="https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_12.2_build/ghidra_12.2_PUBLIC_20261016.zip"
+    local sha="2c2cd776db3c1f6a097ba418922378ac3649cadd5e844a6f5f088ae628a7be67"
+    curl -fL --retry 3 --retry-delay 2 "$url" -o "$archive"
+    echo "$sha  $archive" | sha256sum --check -
+    unzip -q "$archive" -d "$HOME"
+    [[ -x "$HOME/ghidra_12.2_PUBLIC/support/analyzeHeadless" ]] || {
+      echo "ERROR: Ghidra archive did not contain the expected folder" >&2; return 1;
+    }
+    rm -rf "$HOME/.ghidra"
+    mv "$HOME/ghidra_12.2_PUBLIC" "$HOME/.ghidra"
+  fi
+}
+
+install_python() {
+  python3 -m venv "$W/.venv"
+  "$W/.venv/bin/python" -m pip install --upgrade pip
+  "$W/.venv/bin/python" -m pip install lief capstone angr
+}
+
+pids=()
+install_ipsw & pids+=("$!")
+install_ghidra & pids+=("$!")
+install_python & pids+=("$!")
+failed=0
+for pid in "${pids[@]}"; do
+  if wait "$pid"; then
+    :
+  else
+    echo "ERROR: Background dependency installation failed (PID $pid)" >&2
+    failed=1
+  fi
+done
+(( failed == 0 )) || exit 1
 source "$W/.venv/bin/activate"
 
-unzip -o -q "$W/app.ipa" -d "$W/unpacked"
-AD=$(find "$W/unpacked/Payload" -maxdepth 1 -name '*.app'|head -1)
-BIN=$(file "$AD"/*|grep -E 'Mach-O'|head -1|cut -d: -f1)
-AN=$(basename "$AD" .app)
+unzip -oq "$W/app.ipa" -d "$W/unpacked"
+PAYLOAD="$W/unpacked/Payload"
+[[ -d "$PAYLOAD" ]] || { echo "ERROR: IPA does not contain Payload/" >&2; exit 1; }
+AD=$(find "$PAYLOAD" -maxdepth 1 -type d -name '*.app' -print -quit)
+[[ -n "$AD" && -d "$AD" ]] || { echo "ERROR: No .app bundle found in Payload/" >&2; exit 1; }
+[[ -s "$AD/Info.plist" ]] || { echo "ERROR: App bundle has no Info.plist" >&2; exit 1; }
+
+AN=$(python3 - "$AD/Info.plist" <<'PY'
+import plistlib, sys
+with open(sys.argv[1], "rb") as f:
+    data = plistlib.load(f)
+name = data.get("CFBundleExecutable", "")
+if not isinstance(name, str) or not name or "/" in name or "\n" in name:
+    raise SystemExit("Invalid or missing CFBundleExecutable in Info.plist")
+print(name)
+PY
+)
+BIN="$AD/$AN"
+[[ -f "$BIN" ]] || { echo "ERROR: CFBundleExecutable not found: $BIN" >&2; exit 1; }
+file "$BIN" | grep -q 'Mach-O' || { echo "ERROR: App executable is not a Mach-O binary: $BIN" >&2; file "$BIN"; exit 1; }
 echo "$AN" > "$W/an.txt"
-echo "APP: $AN | BIN: $(du -h "$BIN"|cut -f1)"
+echo "App: $AN | Binary size: $(du -h "$BIN" | cut -f1)"
 
-# ═══ COPY THE FULL APP BUNDLE (everything inside the .app) ═══
-cp -r "$AD"/* "$F/" 2>/dev/null || true
+# Preserve the app bundle, including resource forks, symlinks, and hidden entries.
+cp -a "$AD/." "$F/"
 
-# ═══ ASSETS ═══
-find "$AD" -maxdepth 1 \( -name '*.car' -o -name '*.png' -o -name '*.jpg' -o -name '*.ttf' -o -name '*.otf' -o -name '*.mp3' -o -name '*.mp4' -o -name '*.wav' -o -name '*.json' \) -exec cp {} "$W/assets/" \; 2>/dev/null || true
-if [ -f "$AD/Assets.car" ]; then
-  python3 -c "
-import struct, os
-try:
-    from PIL import Image
-except: exit(0)
-" 2>/dev/null || true
-fi
+# App metadata and linked frameworks.
+ls -la "$AD/Frameworks" > "$O/01-frameworks.txt" 2>/dev/null || : 
+if [[ -d "$AD/Frameworks" ]]; then cp -a "$AD/Frameworks" "$W/frameworks/"; fi
+python3 - "$AD/Info.plist" "$O/01-info.txt" <<'PY'
+import plistlib, pprint, sys
+with open(sys.argv[1], "rb") as f:
+    value = plistlib.load(f)
+with open(sys.argv[2], "w") as f:
+    pprint.pprint(value, stream=f, sort_dicts=True)
+PY
+cp "$AD/Info.plist" "$W/plist/"
+find "$AD" -maxdepth 1 -type f \( -name '*.car' -o -name '*.png' -o -name '*.jpg' -o -name '*.ttf' -o -name '*.otf' -o -name '*.mp3' -o -name '*.mp4' -o -name '*.wav' -o -name '*.json' \) -exec cp -n {} "$W/assets/" \;
 
-# ═══ FRAMEWORKS ═══
-ls -la "$AD/Frameworks" 2>/dev/null > "$O/01-frameworks.txt" || true
-if [ -d "$AD/Frameworks" ]; then
-  cp -r "$AD/Frameworks" "$W/frameworks/" 2>/dev/null || true
-fi
+# Best-effort embedded entitlement extraction.
+python3 - "$BIN" "$O/01-entitlements.xml" <<'PY'
+import re, sys
+raw = open(sys.argv[1], "rb").read()
+matches = re.findall(rb"<\?xml.*?</plist>", raw, re.S)
+if matches:
+    with open(sys.argv[2], "wb") as f:
+        f.write(matches[0])
+else:
+    with open(sys.argv[2], "w") as f:
+        f.write("No embedded XML entitlements were found.\n")
+PY
 
-# ═══ PLIST ═══
-python3 -c "import plistlib,pprint; pprint.pprint(plistlib.load(open('$AD/Info.plist','rb')))" > "$O/01-info.txt" 2>/dev/null || true
-cp "$AD/Info.plist" "$W/plist/" 2>/dev/null || true
+# Strings, storyboard/nib text, and localizations.
+strings -a -n 6 "$BIN" | sort -u > "$O/02-strings-all.txt"
+rg -a -i 'https?://|api\.|/v[0-9]+/|token|key|secret|decrypt' "$O/02-strings-all.txt" | sort -u > "$O/03-strings-interesting.txt" || :
+find "$AD" \( -name '*.nib' -o -name '*.storyboardc' \) -print0 |
+while IFS= read -r -d '' item; do
+  echo "=== $item ==="
+  if [[ -d "$item" ]]; then
+    find "$item" -type f -print0 | xargs -0 -r strings -a
+  else
+    strings -a "$item"
+  fi
+done > "$O/06-storyboards.txt" 2>/dev/null || :
+python3 - "$AD" "$O/07-localization.txt" <<'PY'
+import os, plistlib, subprocess, sys
+root, output = sys.argv[1:]
+with open(output, "w", encoding="utf-8") as out:
+    for base, _, files in os.walk(root):
+        for name in files:
+            if not name.endswith(".strings"):
+                continue
+            path = os.path.join(base, name)
+            out.write(f"\n=== {path} ===\n")
+            try:
+                with open(path, "rb") as f:
+                    value = plistlib.load(f)
+                out.write(repr(value) + "\n")
+            except Exception:
+                try:
+                    text = subprocess.run(["strings", "-a", path], check=False, capture_output=True, text=True).stdout
+                    out.write(text)
+                except Exception as exc:
+                    out.write(f"[could not decode: {exc}]\n")
+PY
 
-# ═══ ENTITLEMENTS (embedded) ═══
-if command -v ldid >/dev/null 2>&1; then
-  ldid -e "$BIN" > "$O/01-entitlements.xml" 2>/dev/null || true
-elif command -v codesign >/dev/null 2>&1; then
-  codesign -d --entitlements :- "$BIN" > "$O/01-entitlements.xml" 2>/dev/null || true
+# Optional IPSW metadata extraction; failures are recorded rather than hidden.
+mkdir -p "$W/headers" "$O/04-headers"
+if ipsw class-dump "$BIN" --output "$W/headers" > "$W/class-dump.log" 2>&1; then
+  cp -a "$W/headers/." "$O/04-headers/" 2>/dev/null || :
 else
-  # extract from binary using python
-  python3 - "$BIN" "$O/01-entitlements.xml" <<'PY' 2>/dev/null || true
-import sys, re
-raw = open(sys.argv[1],"rb").read()
-for m in re.finditer(rb'<\?xml.*?</plist>', raw, re.S):
-    try:
-        open(sys.argv[2],"w").write(m.group(0).decode("utf-8","ignore"))
-        break
-    except: pass
-PY
+  echo "ipsw class-dump failed; see class-dump.log in the run logs." > "$O/04-headers/README.txt"
+  cat "$W/class-dump.log" >&2
+fi
+if ! ipsw swift-info "$BIN" > "$O/05-swift-metadata.txt" 2>"$W/swift-info.log"; then
+  echo "ipsw swift-info failed; see run logs." > "$O/05-swift-metadata.txt"
+  cat "$W/swift-info.log" >&2
 fi
 
-# ═══ EXTRACT STRINGS / NIB / LOCALIZATION / SELECTORS (parallel) ═══
-( rg --no-mmap -a -o '[ -~]{6,}' "$BIN"|sort -u > "$O/02-strings-all.txt" 2>/dev/null || strings -a -n 6 "$BIN"|sort -u > "$O/02-strings-all.txt"
-  rg -a 'https?://|api\.|/v[0-9]/|token|key|secret|decrypt' "$O/02-strings-all.txt"|sort -u > "$O/03-strings-interesting.txt" ) &
-( find "$AD" \( -name '*.nib' -o -name '*.storyboardc' \) -print0|xargs -0 -P 4 -I{} sh -c 'echo "=== {} ==="; strings -a "{}"' > "$O/06-storyboards.txt" 2>/dev/null ) &
-( find "$AD" -name '*.strings' -print0|xargs -0 -P 4 -I{} sh -c 'echo "=== {} ==="; python3 -c "import plistlib,pprint; pprint.pprint(plistlib.load(open(\"$1\",\"rb\")))" "$1" 2>/dev/null || strings "$1"' _ {} > "$O/07-localization.txt" ) &
-( ipsw class-dump "$BIN" --output "$W/headers" 2>/dev/null; mkdir -p "$O/04-headers"; cp -r "$W/headers"/* "$O/04-headers/" 2>/dev/null ) &
-( ipsw swift-info "$BIN" > "$O/05-swift-metadata.txt" 2>/dev/null ) &
-( python3 - "$BIN" "$W/sel" <<'PY' > /dev/null 2>&1
-import sys,os,lief
-b,od=sys.argv[1],sys.argv[2];os.makedirs(od,exist_ok=True)
-r=open(b,"rb").read();m=lief.parse(b)
-if hasattr(m,"fat_header"):
- try:m=next(s for s in m if s.header.cpu_type==lief.MachO.CPU_TYPES.ARM64)
- except:pass
-S,C=[],[]
-for sec in m.sections:
- if sec.name=="__objc_methname":
-  for x in sec.content.split(b"\0"):
-   if 2<len(x)<200:
-    try:t=x.decode("utf-8")
-    except:continue
-    if t.isprintable():S.append(t)
- if sec.name=="__objc_classname":
-  for x in sec.content.split(b"\0"):
-   if 0<len(x)<100:
-    try:t=x.decode("utf-8")
-    except:continue
-    if t.isprintable():C.append(t)
-open(od+"/s.txt","w").write("\n".join(sorted(set(S))))
-open(od+"/c.txt","w").write("\n".join(sorted(set(C))))
+# Extract Objective-C selectors and class names when LIEF supports the binary layout.
+python3 - "$BIN" "$W/sel" "$O" <<'PY'
+import os, sys
+binary, output, report = sys.argv[1:]
+os.makedirs(output, exist_ok=True)
+selectors, classes = set(), set()
+try:
+    import lief
+    parsed = lief.parse(binary)
+    candidates = list(parsed) if parsed is not None and not hasattr(parsed, "sections") else [parsed]
+    for item in candidates:
+        for section in getattr(item, "sections", []):
+            name = getattr(section, "name", "")
+            if name not in ("__objc_methname", "__objc_classname"):
+                continue
+            raw = bytes(section.content)
+            for chunk in raw.split(b"\0"):
+                if not chunk:
+                    continue
+                try:
+                    value = chunk.decode("utf-8")
+                except UnicodeDecodeError:
+                    continue
+                if value.isprintable() and len(value) < 200:
+                    (selectors if name == "__objc_methname" else classes).add(value)
+except Exception as exc:
+    with open(os.path.join(report, "08-lief-warning.txt"), "w") as f:
+        f.write(f"LIEF metadata extraction unavailable: {exc}\n")
+for filename, values in (("s.txt", selectors), ("c.txt", classes)):
+    with open(os.path.join(output, filename), "w") as f:
+        f.write("\n".join(sorted(values)))
+        if values:
+            f.write("\n")
+for filename, values in (("08-selectors.txt", selectors), ("08-classnames.txt", classes)):
+    with open(os.path.join(report, filename), "w") as f:
+        f.write("\n".join(sorted(values)))
+        if values:
+            f.write("\n")
 PY
-  cp "$W/sel/s.txt" "$O/08-selectors.txt" 2>/dev/null
-  cp "$W/sel/c.txt" "$O/08-classnames.txt" 2>/dev/null ) &
-wait
 
-# ═══ GHIDRA IMPORT + EXPORT FUNCTIONS ═══
+# Ghidra import and function enumeration. Do not mask headless failures.
 cat > "$W/Deof.java" <<'JAVA'
 import ghidra.app.decompiler.*;
 import ghidra.app.script.GhidraScript;
-import ghidra.program.model.address.*;
 import ghidra.program.model.listing.*;
 import java.io.*;
 import java.nio.file.*;
-public class Deof extends GhidraScript{
- public void run()throws Exception{
-  String m=System.getenv("DEO_MODE"),od=System.getenv("DEO_OUT");
-  if("export".equals(m)){
-   try(PrintWriter pw=new PrintWriter(System.getenv("DEO_FUNCS"))){
-    for(Function f:currentProgram.getFunctionManager().getFunctions(true))
-     pw.println(f.getEntryPoint()+"\t"+f.getName());
-   }return;
+public class Deof extends GhidraScript {
+ public void run() throws Exception {
+  String mode = System.getenv("DEO_MODE");
+  if ("export".equals(mode)) {
+   try (PrintWriter pw = new PrintWriter(System.getenv("DEO_FUNCS"))) {
+    for (Function f : currentProgram.getFunctionManager().getFunctions(true))
+     pw.println(f.getEntryPoint() + "\t" + f.getName());
+   }
   }
-  new File(od).mkdirs();
-  DecompInterface di=new DecompInterface();di.openProgram(currentProgram);
-  FunctionManager fm=currentProgram.getFunctionManager();
-  int n=0,ok=0;
-  for(String l:Files.readAllLines(Paths.get(System.getenv("DEO_SLICE")))){
-   try{
-    Function f=fm.getFunctionAt(toAddr(l.split("\t")[0]));
-    if(f==null)continue;n++;
-    DecompileResults r=di.decompileFunction(f,30,monitor);
-    if(r!=null&&r.decompileCompleted())
-     try(PrintWriter pw=new PrintWriter(new File(od,f.getName().replaceAll("[^A-Za-z0-9_.-]","_")+"_"+f.getEntryPoint()+".c"))){
-      pw.println("// "+f.getName()+" @"+f.getEntryPoint());
-      pw.println(r.getDecompiledFunction().getC());ok++;
-     }
-   }catch(Exception e){}
-  }
-  println("DONE:"+ok+"/"+n);
  }
 }
 JAVA
 
 DEO_MODE=export DEO_FUNCS="$W/fn.txt" "$HOME/.ghidra/support/analyzeHeadless" "$W/gp" "$AN" \
   -import "$BIN" -max-cpu 4 -analysisTimeoutPerFile 600 -scriptPath "$W" -postScript Deof.java \
-  > "$W/gh.log" 2>&1 || true
-TOTAL=$(wc -l < "$W/fn.txt" 2>/dev/null || echo 0)
-[ "$TOTAL" -eq 0 ] && { echo "ERROR: no functions"; cat "$W/gh.log"|tail -50; exit 1; }
-split -n l/4 -d "$W/fn.txt" "$W/slices/s-"
-echo "Sliced $TOTAL functions into 4"
+  > "$W/gh.log" 2>&1 || { tail -80 "$W/gh.log" >&2; exit 1; }
+[[ -s "$W/fn.txt" ]] || { echo "ERROR: Ghidra exported no functions" >&2; tail -80 "$W/gh.log" >&2; exit 1; }
+TOTAL=$(wc -l < "$W/fn.txt")
+split -n "l/$WORKERS" -d "$W/fn.txt" "$W/slices/s-"
+for ((i=0; i<WORKERS; i++)); do
+  printf -v part "%s/s-%02d" "$W/slices" "$i"
+  [[ -f "$part" ]] || : > "$part"
+done
+echo "Sliced $TOTAL functions across $WORKERS workers."
 
-# ═══ EMULATION (parallel) ═══
-( python3 - "$BIN" "$O/11-emulated" <<'PY' > /dev/null 2>&1
-import angr,claripy,json,sys,os,re
-b,od=sys.argv[1],sys.argv[2];os.makedirs(od,exist_ok=True)
-p=angr.Project(b,auto_load_libs=False);cfg=p.analyses.CFGFast(normalize=True,resolve_indirect_jumps=False)
-pat=re.compile(r'(decrypt|decode|xor|unmask)',re.I)
-R=[]
-for fn in [f for f in cfg.kb.functions.values() if pat.search(f.name or "")][:100]:
- try:
-  st=p.factory.call_state(fn.addr,claripy.BVV(0,64),claripy.BVV(0,64))
-  sim=p.factory.simgr(st);sim.run(n=50)
-  for s in (sim.deadended+sim.active):
-   try:
-    r=s.solver.eval(s.regs.x0)
-    if 0<r<0xffffffff:
-     mem=s.mem[r].string.concrete
-     if mem and len(mem)>3:R.append({"fn":fn.name,"addr":hex(fn.addr),"s":mem.decode("utf-8","replace")})
-   except:pass
- except:pass
-open(od+"/recovered.json","w").write(json.dumps(R,indent=2,default=str))
+# Best-effort emulation runs separately and cannot fail the primary pipeline.
+(
+  mkdir -p "$O/11-emulated"
+  python3 - "$BIN" "$O/11-emulated" > "$W/angr.log" 2>&1 <<'PY' || {
+import json, os, re, sys
+import angr, claripy
+binary, output = sys.argv[1:]
+os.makedirs(output, exist_ok=True)
+project = angr.Project(binary, auto_load_libs=False)
+cfg = project.analyses.CFGFast(normalize=True, resolve_indirect_jumps=False)
+pattern = re.compile(r"(decrypt|decode|xor|unmask)", re.I)
+results = []
+for function in [f for f in cfg.kb.functions.values() if pattern.search(f.name or "")][:100]:
+    try:
+        state = project.factory.call_state(function.addr, claripy.BVV(0, 64), claripy.BVV(0, 64))
+        manager = project.factory.simgr(state)
+        manager.run(n=50)
+        for item in manager.deadended + manager.active:
+            try:
+                pointer = item.solver.eval(item.regs.x0)
+                if 0 < pointer < 0xffffffff:
+                    value = item.mem[pointer].string.concrete
+                    if value and len(value) > 3:
+                        results.append({"function": function.name, "address": hex(function.addr),
+                                        "value": value.decode("utf-8", "replace")})
+            except Exception:
+                pass
+    except Exception:
+        pass
+with open(os.path.join(output, "recovered.json"), "w") as f:
+    json.dump(results, f, indent=2)
 PY
+    echo "angr analysis failed; see wp/angr.log" > "$O/11-emulated/README.txt"
+    printf '[]\n' > "$O/11-emulated/recovered.json"
+  }
 ) &
+ANGR_PID=$!
 
-# ═══ ARCHITECTURE DOC ═══
 cat > "$O/00-ARCHITECTURE.md" <<MD
-# $AN — $(date)
-## Stats
-- Total functions: $TOTAL
-- Binary size: $(du -h "$BIN"|cut -f1)
-- IPA size: $(du -h "$W/app.ipa"|cut -f1)
+# $AN — $(date -u +%Y-%m-%dT%H:%M:%SZ)
+
+## Analysis summary
+- Total Ghidra functions: $TOTAL
+- Decompilation workers: $WORKERS
+- Binary size: $(du -h "$BIN" | cut -f1)
+- IPA size: $(du -h "$W/app.ipa" | cut -f1)
+- Ghidra: 12.2
 MD
-wait
-echo "Prepare done: $(( $(date +%s)-T0 ))s"
+
+if ! wait "$ANGR_PID"; then
+  echo "WARNING: optional angr analysis process failed." >&2
+fi
+echo "Prepare complete in $(( $(date +%s) - T0 )) seconds."
