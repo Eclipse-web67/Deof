@@ -5,18 +5,35 @@ on:
     inputs:
       tag:
         description: 'Release tag'
+        type: string
         required: true
         default: 'v1'
       name:
         description: 'IPA filename in the release'
+        type: string
         required: true
         default: 'Delta-2.750.2046.ipa'
+      workers:
+        description: 'Parallel decompilation workers'
+        type: choice
+        required: true
+        default: '4'
+        options: ['1', '2', '4', '8']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deof-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   prepare:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
     outputs:
-      an: ${{ steps.m.outputs.an }}
+      an: ${{ steps.meta.outputs.an }}
+      matrix: ${{ steps.meta.outputs.matrix }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
@@ -24,52 +41,108 @@ jobs:
           path: |
             ~/.cache/deof-tools
             ~/.ghidra
-          key: deof-ghidra-v12.2-tools
-      - run: bash .github/workflows/prepare.sh "${{ inputs.tag }}" "${{ inputs.name }}"
-        env: { GH_TOKEN: ${{ secrets.GITHUB_TOKEN }} }
+          key: deof-ghidra-12.2-${{ runner.os }}
+      - name: Prepare IPA and analysis data
+        run: bash .github/workflows/prepare.sh "$RELEASE_TAG" "$IPA_NAME" "$WORKERS"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.tag }}
+          IPA_NAME: ${{ inputs.name }}
+          WORKERS: ${{ inputs.workers }}
       - uses: actions/upload-artifact@v4
-        with: { name: "1-Prepared-Data", path: wp/out, retention-days: 1, if-no-files-found: error }
+        with:
+          name: 1-Prepared-Data
+          path: wp/out
+          retention-days: 1
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
-        with: { name: "1-Full-App-Bundle", path: wp/full, retention-days: 3, if-no-files-found: error }
+        with:
+          name: 1-Full-App-Bundle
+          path: wp/full
+          retention-days: 3
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
-        with: { name: "TEMP-Ghidra-Database", path: wp/gp, retention-days: 1, if-no-files-found: error }
+        with:
+          name: TEMP-Ghidra-Database
+          path: wp/gp
+          retention-days: 1
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
-        with: { name: "TEMP-Function-Slices", path: wp/slices, retention-days: 1, if-no-files-found: error }
-      - id: m
-        run: echo "an=$(cat wp/an.txt)" >> $GITHUB_OUTPUT
+        with:
+          name: TEMP-Function-Slices
+          path: wp/slices
+          retention-days: 1
+          if-no-files-found: error
+      - id: meta
+        name: Export job metadata
+        run: |
+          echo "an=$(cat wp/an.txt)" >> "$GITHUB_OUTPUT"
+          echo "matrix=$(python3 -c 'import json,sys; print(json.dumps(list(range(int(sys.argv[1])))))' "$WORKERS")" >> "$GITHUB_OUTPUT"
+        env:
+          WORKERS: ${{ inputs.workers }}
 
   decompile:
     needs: prepare
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
     strategy:
       fail-fast: false
-      matrix: { slice: [0, 1, 2, 3] }
+      matrix:
+        slice: ${{ fromJSON(needs.prepare.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
-        with: { path: '~/.ghidra', key: deof-ghidra-v12.2-tools }
+        with:
+          path: ~/.ghidra
+          key: deof-ghidra-12.2-${{ runner.os }}
       - uses: actions/download-artifact@v4
-        with: { name: TEMP-Ghidra-Database, path: gp }
+        with:
+          name: TEMP-Ghidra-Database
+          path: gp
       - uses: actions/download-artifact@v4
-        with: { name: TEMP-Function-Slices, path: slices }
-      - run: bash .github/workflows/slice.sh ${{ matrix.slice }} ${{ needs.prepare.outputs.an }}
+        with:
+          name: TEMP-Function-Slices
+          path: slices
+      - name: Decompile assigned function slice
+        run: bash .github/workflows/slice.sh "$SLICE" "$APP_NAME"
+        env:
+          SLICE: ${{ matrix.slice }}
+          APP_NAME: ${{ needs.prepare.outputs.an }}
       - uses: actions/upload-artifact@v4
-        with: { name: "TEMP-Decompiled-Part-${{ matrix.slice }}", path: wo/out, retention-days: 1, if-no-files-found: error }
+        with:
+          name: TEMP-Decompiled-Part-${{ matrix.slice }}
+          path: wo/out
+          retention-days: 1
+          if-no-files-found: error
 
   merge:
     needs: [prepare, decompile]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { name: 1-Prepared-Data, path: wf/out }
+        with:
+          name: 1-Prepared-Data
+          path: wf/out
       - uses: actions/download-artifact@v4
-        with: { name: 1-Full-App-Bundle, path: wf/full }
+        with:
+          name: 1-Full-App-Bundle
+          path: wf/full
       - uses: actions/download-artifact@v4
-        with: { pattern: 'TEMP-Decompiled-Part-*', path: wf/d, merge-multiple: true }
+        with:
+          pattern: TEMP-Decompiled-Part-*
+          path: wf/d
+          merge-multiple: true
       - name: Install ZIP utility
         run: sudo apt-get update -qq && sudo apt-get install -y -qq zip
-      - run: bash .github/workflows/merge.sh "${{ needs.prepare.outputs.an }}"
+      - name: Build final analysis archive
+        run: bash .github/workflows/merge.sh "$APP_NAME"
+        env:
+          APP_NAME: ${{ needs.prepare.outputs.an }}
       - uses: actions/upload-artifact@v4
-        with: { name: "DOWNLOAD-THIS-Full-Dump", path: 'wf/*.zip', retention-days: 7, if-no-files-found: error }
+        with:
+          name: DOWNLOAD-THIS-Full-Dump
+          path: wf/*.zip
+          retention-days: 7
+          if-no-files-found: error
