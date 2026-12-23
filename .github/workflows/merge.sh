@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-AN="\${1:?Usage: merge.sh <app-name>}"
+AN="${1:?Usage: merge.sh <app-name>}"
 W="$PWD/wf"
 O="$W/out"
 mkdir -p "$O/15-Full-App-Bundle" "$O/09-ghidra"
