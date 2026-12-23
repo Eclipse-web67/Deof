@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
         with: { path: '~/.cache/deof-tools ~/.ghidra', key: deof-v3 }
-      - run: ./prepare.sh "${{ inputs.tag }}" "${{ inputs.name }}"
+      - run: bash .github/workflows/prepare.sh "${{ inputs.tag }}" "${{ inputs.name }}"
       - uses: actions/upload-artifact@v4
         with: { name: prep, path: wp/out, retention-days: 1 }
       - uses: actions/upload-artifact@v4
@@ -41,7 +41,7 @@ jobs:
         with: { name: gp, path: gp }
       - uses: actions/download-artifact@v4
         with: { name: sl, path: slices }
-      - run: ./slice.sh ${{ matrix.slice }} ${{ needs.prepare.outputs.an }}
+      - run: bash .github/workflows/slice.sh ${{ matrix.slice }} ${{ needs.prepare.outputs.an }}
       - uses: actions/upload-artifact@v4
         with: { name: "d-${{ matrix.slice }}", path: wo/out, retention-days: 1 }
 
@@ -54,6 +54,6 @@ jobs:
         with: { name: prep, path: wf/out }
       - uses: actions/download-artifact@v4
         with: { pattern: 'd-*', path: wf/d, merge-multiple: true }
-      - run: ./merge.sh "${{ needs.prepare.outputs.an }}"
+      - run: bash .github/workflows/merge.sh "${{ needs.prepare.outputs.an }}"
       - uses: actions/upload-artifact@v4
         with: { name: final, path: 'wf/*.tar.zst', retention-days: 7 }
