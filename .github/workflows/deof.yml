@@ -3,57 +3,137 @@ name: IPA Deobfuscation
 on:
   workflow_dispatch:
     inputs:
-      tag: { description: 'Release tag', required: true }
-      name: { description: 'IPA filename', required: true }
-      workers: { default: '4' }
+      tag:
+        description: 'Release tag'
+        required: true
+        type: string
+      name:
+        description: 'IPA filename attached to the release'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
 
 jobs:
   prepare:
     runs-on: ubuntu-latest
     outputs:
-      an: ${{ steps.m.outputs.an }}
+      an: ${{ steps.meta.outputs.an }}
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/cache@v4
-        with: { path: '~/.cache/deof-tools ~/.ghidra', key: deof-v3 }
-      - run: bash .github/workflows/prepare.sh "${{ inputs.tag }}" "${{ inputs.name }}"
+        with:
+          path: |
+            ~/.cache/deof-tools
+            ~/.ghidra
+          key: deof-tools-ghidra-v1
+
+      - name: Prepare IPA and Ghidra project
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/workflows/prepare.sh "${{ inputs.tag }}" "${{ inputs.name }}"
+
+      - id: meta
+        name: Export app name
+        run: |
+          test -s wp/an.txt
+          echo "an=$(cat wp/an.txt)" >> "$GITHUB_OUTPUT"
+
       - uses: actions/upload-artifact@v4
-        with: { name: prep, path: wp/out, retention-days: 1 }
+        with:
+          name: prep
+          path: wp/out
+          if-no-files-found: error
+          retention-days: 1
+
       - uses: actions/upload-artifact@v4
-        with: { name: gp, path: wp/gp, retention-days: 1 }
+        with:
+          name: gp
+          path: wp/gp
+          if-no-files-found: error
+          retention-days: 1
+
       - uses: actions/upload-artifact@v4
-        with: { name: sl, path: wp/slices, retention-days: 1 }
-      - id: m
-        run: echo "an=$(cat wp/an.txt)" >> $GITHUB_OUTPUT
+        with:
+          name: sl
+          path: wp/slices
+          if-no-files-found: error
+          retention-days: 1
 
   decompile:
     needs: prepare
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     strategy:
       fail-fast: false
-      matrix: { slice: [0, 1, 2, 3] }
+      matrix:
+        slice: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/cache@v4
-        with: { path: '~/.ghidra', key: deof-v3 }
+
+      - name: Restore or install Ghidra
+        uses: actions/cache@v4
+        with:
+          path: ~/.ghidra
+          key: deof-ghidra-v1
+
+      - name: Install Ghidra when cache is empty
+        shell: bash
+        run: |
+          if [ ! -x "$HOME/.ghidra/support/analyzeHeadless" ]; then
+            mkdir -p "$HOME/.cache/deof-tools"
+            curl -fsSL -o "$HOME/.cache/deof-tools/ghidra.zip"               "https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_11.0.3_build/ghidra_11.0.3_PUBLIC_20240410.zip"
+            unzip -q "$HOME/.cache/deof-tools/ghidra.zip" -d "$HOME"
+            mv "$HOME/ghidra_11.0.3_PUBLIC" "$HOME/.ghidra"
+          fi
+          test -x "$HOME/.ghidra/support/analyzeHeadless"
+
       - uses: actions/download-artifact@v4
-        with: { name: gp, path: gp }
+        with:
+          name: gp
+          path: gp
+
       - uses: actions/download-artifact@v4
-        with: { name: sl, path: slices }
-      - run: bash .github/workflows/slice.sh ${{ matrix.slice }} ${{ needs.prepare.outputs.an }}
+        with:
+          name: sl
+          path: slices
+
+      - name: Decompile slice ${{ matrix.slice }}
+        run: bash .github/workflows/slice.sh ${{ matrix.slice }} "${{ needs.prepare.outputs.an }}"
+
       - uses: actions/upload-artifact@v4
-        with: { name: "d-${{ matrix.slice }}", path: wo/out, retention-days: 1 }
+        with:
+          name: d-${{ matrix.slice }}
+          path: wo/out
+          if-no-files-found: error
+          retention-days: 1
 
   merge:
     needs: [prepare, decompile]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/download-artifact@v4
-        with: { name: prep, path: wf/out }
+        with:
+          name: prep
+          path: wf/out
+
       - uses: actions/download-artifact@v4
-        with: { pattern: 'd-*', path: wf/d, merge-multiple: true }
-      - run: bash .github/workflows/merge.sh "${{ needs.prepare.outputs.an }}"
+        with:
+          pattern: 'd-*'
+          path: wf/d
+          merge-multiple: true
+
+      - name: Build final archive
+        run: bash .github/workflows/merge.sh "${{ needs.prepare.outputs.an }}"
+
       - uses: actions/upload-artifact@v4
-        with: { name: final, path: 'wf/*.tar.zst', retention-days: 7 }
+        with:
+          name: final
+          path: wf/*.tar.zst
+          if-no-files-found: error
+          retention-days: 7
