@@ -46,6 +46,35 @@ jobs:
           sudo apt-get install -y -qq shellcheck
           shellcheck --severity=error .github/workflows/prepare.sh .github/workflows/slice.sh .github/workflows/merge.sh
 
+  test-ghidra-artifact:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Create a Ghidra-like fixture and stage it
+        run: |
+          mkdir -p "$HOME/.ghidra/support" wp/ghidra
+          printf '#!/usr/bin/env bash\necho artifact-round-trip-ok\n' > "$HOME/.ghidra/support/analyzeHeadless"
+          chmod +x "$HOME/.ghidra/support/analyzeHeadless"
+          cp -a "$HOME/.ghidra/." wp/ghidra/
+          test -x wp/ghidra/support/analyzeHeadless
+      - uses: actions/upload-artifact@v4
+        with:
+          name: test-ghidra-tools
+          path: wp/ghidra
+          if-no-files-found: error
+          retention-days: 1
+      - uses: actions/download-artifact@v4
+        with:
+          name: test-ghidra-tools
+          path: ghidra
+      - name: Verify worker restoration
+        run: |
+          test -x ghidra/support/analyzeHeadless
+          mkdir -p "$HOME/.ghidra"
+          cp -a ghidra/. "$HOME/.ghidra/"
+          test -x "$HOME/.ghidra/support/analyzeHeadless"
+          "$HOME/.ghidra/support/analyzeHeadless" | grep -qx artifact-round-trip-ok
+
   prepare:
     needs: validate
     if: github.event_name == 'workflow_dispatch'
