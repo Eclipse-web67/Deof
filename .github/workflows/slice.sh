@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-SLICE="\${1:?Usage: slice.sh <slice-number> <app-name>}"
-AN="\${2:?Usage: slice.sh <slice-number> <app-name>}"
+SLICE="${1:?Usage: slice.sh <slice-number> <app-name>}"
+AN="${2:?Usage: slice.sh <slice-number> <app-name>}"
 W="$PWD/wo"
 PROJECT="$PWD/gp"
 SF="$PWD/slices/s-$(printf '%02d' "$SLICE")"
