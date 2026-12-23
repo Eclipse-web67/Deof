@@ -1,0 +1,59 @@
+name: IPA Deobfuscation
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag: { description: 'Release tag', required: true }
+      name: { description: 'IPA filename', required: true }
+      workers: { default: '4' }
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      an: ${{ steps.m.outputs.an }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with: { path: '~/.cache/deof-tools ~/.ghidra', key: deof-v3 }
+      - run: ./prepare.sh "${{ inputs.tag }}" "${{ inputs.name }}"
+      - uses: actions/upload-artifact@v4
+        with: { name: prep, path: wp/out, retention-days: 1 }
+      - uses: actions/upload-artifact@v4
+        with: { name: gp, path: wp/gp, retention-days: 1 }
+      - uses: actions/upload-artifact@v4
+        with: { name: sl, path: wp/slices, retention-days: 1 }
+      - id: m
+        run: echo "an=$(cat wp/an.txt)" >> $GITHUB_OUTPUT
+
+  decompile:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix: { slice: [0, 1, 2, 3] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with: { path: '~/.ghidra', key: deof-v3 }
+      - uses: actions/download-artifact@v4
+        with: { name: gp, path: gp }
+      - uses: actions/download-artifact@v4
+        with: { name: sl, path: slices }
+      - run: ./slice.sh ${{ matrix.slice }} ${{ needs.prepare.outputs.an }}
+      - uses: actions/upload-artifact@v4
+        with: { name: "d-${{ matrix.slice }}", path: wo/out, retention-days: 1 }
+
+  merge:
+    needs: [prepare, decompile]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: prep, path: wf/out }
+      - uses: actions/download-artifact@v4
+        with: { pattern: 'd-*', path: wf/d, merge-multiple: true }
+      - run: ./merge.sh "${{ needs.prepare.outputs.an }}"
+      - uses: actions/upload-artifact@v4
+        with: { name: final, path: 'wf/*.tar.zst', retention-days: 7 }
