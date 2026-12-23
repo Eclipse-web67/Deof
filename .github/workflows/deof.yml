@@ -6,11 +6,17 @@ on:
       tag:
         description: 'Release tag'
         required: true
+        default: 'v1'
         type: string
       name:
         description: 'IPA filename attached to the release'
         required: true
+        default: 'Delta-2.750.2046.ipa'
         type: string
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/**'
 
 permissions:
   contents: read
@@ -32,7 +38,7 @@ jobs:
       - name: Prepare IPA and Ghidra project
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash .github/workflows/prepare.sh "${{ inputs.tag }}" "${{ inputs.name }}"
+        run: bash .github/workflows/prepare.sh "${{ inputs.tag || 'v1' }}" "${{ inputs.name || 'Delta-2.750.2046.ipa' }}"
 
       - id: meta
         name: Export app name
