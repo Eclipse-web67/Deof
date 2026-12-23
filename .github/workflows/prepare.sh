@@ -6,11 +6,11 @@ mkdir -p "$W"/{unpacked,headers,slices,sel} "$O" "$C"; T0=$(date +%s)
 gh release download "$TAG" --repo "${GITHUB_REPOSITORY}" --pattern "$NAME" --dir "$W/"
 mv "$W/$NAME" "$W/app.ipa"; echo "IPA: $(du -h "$W/app.ipa"|cut -f1)"
 
-( sudo apt-get update -qq && sudo apt-get install -y -qq unzip binutils python3-pip python3-venv default-jre-headless zstd file ripgrep ) &
+( sudo apt-get update -qq && sudo apt-get install -y -qq unzip binutils python3-pip python3-venv zstd file ripgrep ) &
 ( [ -f "$C/ipsw" ] || curl -fsSL "https://github.com/blacktop/ipsw/releases/download/v3.1.763/ipsw_3.1.763_linux_x86_64.tar.gz" | tar -xz -C "$C" ipsw
   sudo cp "$C/ipsw" /usr/local/bin/ipsw ) &
 ( python3 -m venv "$W/.venv"; "$W/.venv/bin/pip" install -q --upgrade lief capstone angr ) &
-( [ -d "$HOME/.ghidra" ] || { curl -fsSL -o "$C/gh.zip" "https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_11.0.3_build/ghidra_11.0.3_PUBLIC_20240410.zip"; unzip -q "$C/gh.zip" -d "$HOME/"; mv "$HOME/ghidra_11.0.3_PUBLIC" "$HOME/.ghidra"; } ) &
+( [ -x "$HOME/.ghidra/support/analyzeHeadless" ] || { curl -fsSL -o "$C/gh.zip" "https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_12.2_build/ghidra_12.2_PUBLIC_20261016.zip"; unzip -q "$C/gh.zip" -d "$HOME/"; mv "$HOME/ghidra_12.2_PUBLIC" "$HOME/.ghidra"; } ) &
 wait; source "$W/.venv/bin/activate"
 
 unzip -o -q "$W/app.ipa" -d "$W/unpacked"
