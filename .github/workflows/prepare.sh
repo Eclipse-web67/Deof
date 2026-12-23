@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-TAG="\${1:?Usage: prepare.sh <release-tag> <ipa-filename> [workers]}"
-NAME="\${2:?Usage: prepare.sh <release-tag> <ipa-filename> [workers]}"
-WORKERS="\${3:-4}"
+TAG="${1:?Usage: prepare.sh <release-tag> <ipa-filename> [workers]}"
+NAME="${2:?Usage: prepare.sh <release-tag> <ipa-filename> [workers]}"
+WORKERS="${3:-4}"
 [[ "$WORKERS" =~ ^(1|2|4|8)$ ]] || { echo "ERROR: workers must be one of 1, 2, 4, or 8" >&2; exit 2; }
 [[ "$NAME" == "$(basename -- "$NAME")" ]] || { echo "ERROR: IPA filename must not contain a path" >&2; exit 2; }
 
@@ -74,7 +74,7 @@ install_ipsw & pids+=("$!")
 install_ghidra & pids+=("$!")
 install_python & pids+=("$!")
 failed=0
-for pid in "\${pids[@]}"; do
+for pid in "${pids[@]}"; do
   if wait "$pid"; then
     :
   else
