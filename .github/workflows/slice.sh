@@ -42,9 +42,17 @@ public class Deof extends GhidraScript {
      }
      found++;
      DecompileResults result = decompiler.decompileFunction(function, 60, monitor);
+     if (result != null && !result.decompileCompleted() && result.getErrorMessage() != null
+         && result.getErrorMessage().toLowerCase().contains("process died")) {
+      decompiler.dispose();
+      decompiler = new DecompInterface();
+      if (!decompiler.openProgram(currentProgram))
+       throw new IOException("Could not restart Ghidra decompiler after process failure");
+      result = decompiler.decompileFunction(function, 60, monitor);
+     }
      if (result != null && result.decompileCompleted() && result.getDecompiledFunction() != null) {
-      String safeName = function.getName().replaceAll("[^A-Za-z0-9_.-]", "_");
-      File destination = new File(output, safeName + "_" + function.getEntryPoint() + ".c");
+      // Address-based names are unique and avoid filesystem filename-length limits.
+      File destination = new File(output, "function_" + function.getEntryPoint() + ".c");
       try (PrintWriter writer = new PrintWriter(destination)) {
        writer.println("// " + function.getName() + " @" + function.getEntryPoint());
        writer.println(result.getDecompiledFunction().getC());
