@@ -37,7 +37,7 @@ public class Deof extends GhidraScript {
      Function function = manager.getFunctionAt(toAddr(address));
      if (function == null) {
       missing++;
-      failures.println(address + "\t" + name + "\\tNOT_FOUND");
+      failures.println(address + "\t" + name + "\tNOT_FOUND");
       continue;
      }
      found++;
