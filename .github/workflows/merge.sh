@@ -62,6 +62,10 @@ cat > "$O/START-HERE-GUIDE.txt" <<TXT
 09-ghidra/
   Decompiled C output from the parallel Ghidra workers.
 
+10-decompilation-diagnostics/
+  Per-worker completion counts, failed-function lists, and Ghidra logs.
+  Check overall-summary.txt before treating the output as complete.
+
 04-headers/
   Objective-C headers, when supported by ipsw.
 
@@ -94,6 +98,11 @@ TXT
 {
   echo ""
   echo "## Final bundle statistics"
+  echo "- Decompilation status: $DECOMPILATION_STATUS"
+  echo "- Functions requested: $REQUESTED_COUNT"
+  echo "- Functions completed: $COMPLETED_COUNT"
+  echo "- Functions failed: $FAILED_COUNT"
+  echo "- Functions missing: $MISSING_COUNT"
   echo "- Decompiled C files: $CFILES"
   echo "- Header files: $(find "$O/04-headers" -type f 2>/dev/null | wc -l)"
   echo "- Full app bundle size: $(du -sh "$O/15-Full-App-Bundle" | cut -f1)"
