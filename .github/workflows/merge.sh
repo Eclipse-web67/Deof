@@ -19,6 +19,19 @@ if [[ "$CFILES" -eq 0 ]]; then
   find "$O/09-ghidra" -maxdepth 2 -type f -print >&2
   exit 1
 fi
+# Preserve per-worker summaries, skipped-function details, and raw Ghidra logs.
+SUMMARY="$O/10-decompilation-diagnostics"
+mkdir -p "$SUMMARY"
+cp -a "$O/09-ghidra/"_slice-summary.txt "$SUMMARY/" 2>/dev/null || true
+cp -a "$O/09-ghidra/"_failed-functions.tsv "$SUMMARY/" 2>/dev/null || true
+cp -a "$O/09-ghidra/"_decompile.log "$SUMMARY/" 2>/dev/null || true
+SUMMARY_COUNT=$(find "$SUMMARY" -maxdepth 1 -name '*_slice-summary.txt' | wc -l)
+FAILED_COUNT=$(find "$SUMMARY" -maxdepth 1 -name '*_failed-functions.tsv' -exec cat {} + 2>/dev/null | wc -l)
+if [[ "$SUMMARY_COUNT" -eq 0 ]]; then
+  echo "ERROR: No worker diagnostics were collected; refusing to label decompilation complete." >&2
+  exit 1
+fi
+printf 'worker_summaries=%s\\nfailed_or_missing_functions=%s\\n' "$SUMMARY_COUNT" "$FAILED_COUNT" > "$SUMMARY/overall-summary.txt"
 
 cat > "$O/START-HERE-GUIDE.txt" <<TXT
 =====================================================
