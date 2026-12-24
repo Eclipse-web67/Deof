@@ -98,6 +98,7 @@ jobs:
         with:
           path: |
             ~/.cache/deof-tools
+            ~/.cache/pip
             ~/.ghidra
           key: deof-ghidra-12.2-${{ runner.os }}
       - name: Prepare IPA and analysis data
