@@ -28,7 +28,9 @@ if [[ "$SUMMARY_COUNT" -eq 0 ]]; then
   echo "ERROR: No worker diagnostics were collected; refusing to label decompilation complete." >&2
   exit 1
 fi
-WORKER_COUNT=$(find "$O/09-ghidra" -maxdepth 1 -type f -name '_slice-[0-9]*.txt' | wc -l)
+# Count only the exact completion-marker filenames. The broader _slice-[0-9]*.txt
+# pattern also matches summary files such as _slice-0-summary.txt.
+WORKER_COUNT=$(find "$O/09-ghidra" -maxdepth 1 -type f -regextype posix-extended -regex '.*/_slice-[0-9]+\.txt' | wc -l)
 if [[ "$SUMMARY_COUNT" -ne "$WORKER_COUNT" ]]; then
   echo "ERROR: Expected $WORKER_COUNT worker summaries but found $SUMMARY_COUNT." >&2
   exit 1
