@@ -44,8 +44,6 @@ else
   DECOMPILATION_STATUS="partial"
 fi
 {
-  printf 'decompilation_status=%s\\n' "$DECOMPILATION_STATUS"
-  printf 'workers=%s\\nrequested_functions=%s\\ncompleted_functions=%s\\nfailed_functions=%s\\nmissing_functions=%s\\n' \
     "$WORKER_COUNT" "$REQUESTED_COUNT" "$COMPLETED_COUNT" "$FAILED_COUNT" "$MISSING_COUNT"
 } > "$SUMMARY/overall-summary.txt"
 
