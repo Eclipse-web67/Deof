@@ -44,7 +44,12 @@ else
   DECOMPILATION_STATUS="partial"
 fi
 {
-    "$WORKER_COUNT" "$REQUESTED_COUNT" "$COMPLETED_COUNT" "$FAILED_COUNT" "$MISSING_COUNT"
+  printf 'decompilation_status=%s\\n' "$DECOMPILATION_STATUS"
+  printf 'workers=%s\\n' "$WORKER_COUNT"
+  printf 'requested_functions=%s\\n' "$REQUESTED_COUNT"
+  printf 'completed_functions=%s\\n' "$COMPLETED_COUNT"
+  printf 'failed_functions=%s\\n' "$FAILED_COUNT"
+  printf 'missing_functions=%s\\n' "$MISSING_COUNT"
 } > "$SUMMARY/overall-summary.txt"
 
 cat > "$O/START-HERE-GUIDE.txt" <<TXT
