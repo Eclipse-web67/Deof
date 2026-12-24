@@ -41,28 +41,37 @@ public class Deof extends GhidraScript {
       continue;
      }
      found++;
-     DecompileResults result;
-     try {
-      result = decompiler.decompileFunction(function, 60, monitor);
-     } catch (Exception firstFailure) {
-      String firstMessage = String.valueOf(firstFailure.getMessage()).toLowerCase();
-      if (!firstMessage.contains("process died")) throw firstFailure;
-      // Ghidra may throw when its decompiler process dies instead of returning
-      // an incomplete result. Reopen the interface and retry that function once.
-      decompiler.dispose();
-      decompiler = new DecompInterface();
-      if (!decompiler.openProgram(currentProgram))
-       throw new IOException("Could not restart Ghidra decompiler after process failure", firstFailure);
-      result = decompiler.decompileFunction(function, 60, monitor);
+     DecompileResults result = null;
+     Exception lastProcessFailure = null;
+     // A single restart was not enough for an intermittent native decompiler
+     // crash. Retry a bounded number of times with a fresh process each time.
+     for (int attempt = 1; attempt <= 3; attempt++) {
+      try {
+       result = decompiler.decompileFunction(function, 60 * attempt, monitor);
+       String error = result == null ? "" : String.valueOf(result.getErrorMessage());
+       if (result != null && result.decompileCompleted()
+           && result.getDecompiledFunction() != null) {
+        lastProcessFailure = null;
+        break;
+       }
+       if (!error.toLowerCase().contains("process died")) break;
+       lastProcessFailure = new IOException(error);
+      } catch (Exception attemptFailure) {
+       String message = String.valueOf(attemptFailure.getMessage()).toLowerCase();
+       if (!message.contains("process died")) throw attemptFailure;
+       lastProcessFailure = attemptFailure;
+      }
+      if (attempt < 3) {
+       println("WARN: decompiler process died for " + function.getEntryPoint()
+           + "; restarting for retry " + (attempt + 1) + "/3");
+       decompiler.dispose();
+       decompiler = new DecompInterface();
+       if (!decompiler.openProgram(currentProgram))
+        throw new IOException("Could not restart Ghidra decompiler after process failure",
+            lastProcessFailure);
+      }
      }
-     if (result != null && !result.decompileCompleted() && result.getErrorMessage() != null
-         && result.getErrorMessage().toLowerCase().contains("process died")) {
-      decompiler.dispose();
-      decompiler = new DecompInterface();
-      if (!decompiler.openProgram(currentProgram))
-       throw new IOException("Could not restart Ghidra decompiler after process failure");
-      result = decompiler.decompileFunction(function, 60, monitor);
-     }
+     if (lastProcessFailure != null) throw lastProcessFailure;
      if (result != null && result.decompileCompleted() && result.getDecompiledFunction() != null) {
       // Address-based names are unique and avoid filesystem filename-length limits.
       File destination = new File(output, "function_" + function.getEntryPoint() + ".c");
