@@ -123,7 +123,8 @@ jobs:
         run: |
           test -x "$HOME/.ghidra/support/analyzeHeadless"
           tar -czf wp/ghidra-tools.tar.gz -C "$HOME" .ghidra
-          tar -tzf wp/ghidra-tools.tar.gz | grep -qx .ghidra/support/analyzeHeadless
+          tar -tzf wp/ghidra-tools.tar.gz > wp/ghidra-tools.contents.txt
+          grep -Fxq .ghidra/support/analyzeHeadless wp/ghidra-tools.contents.txt
       - uses: actions/upload-artifact@v7
         with:
           name: TEMP-Ghidra-Tools

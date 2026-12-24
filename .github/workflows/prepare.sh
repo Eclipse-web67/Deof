@@ -300,6 +300,9 @@ for function in functions:
             except Exception as exc:
                 errors.append({"function": function.name, "address": hex(function.addr),
                                "error": str(exc)})
+    except Exception as exc:
+        errors.append({"function": function.name, "address": hex(function.addr),
+                       "error": str(exc)})
 with open(os.path.join(output, "recovered.json"), "w", encoding="utf-8") as f:
     json.dump(results, f, indent=2)
 with open(os.path.join(output, "analysis-status.json"), "w", encoding="utf-8") as f:
