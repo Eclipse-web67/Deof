@@ -80,4 +80,6 @@ DEO_OUT="$W/out" DEO_SLICE="$SF" "$HOME/.ghidra/support/analyzeHeadless" "$PROJE
 echo "Slice $SLICE produced $(find "$W/out" -type f -name '*.c' | wc -l) C source files."
 [[ -s "$W/out/_slice-summary.txt" ]] || { echo "ERROR: Ghidra did not produce a slice summary" >&2; exit 1; }
 echo "slice $SLICE completed" > "$W/out/_slice-$SLICE.txt"
-cp "$W/decompile.log" "$W/out/_decompile.log"
+mv "$W/out/_slice-summary.txt" "$W/out/_slice-$SLICE-summary.txt"
+mv "$W/out/_failed-functions.tsv" "$W/out/_slice-$SLICE-failed-functions.tsv"
+cp "$W/decompile.log" "$W/out/_slice-$SLICE-decompile.log"
