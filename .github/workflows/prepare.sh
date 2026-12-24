@@ -293,7 +293,9 @@ for function in functions:
             try:
                 pointer = item.solver.eval(getattr(item.regs, return_register))
                 if pointer > 0:
-                    value = item.mem[pointer].string.concrete
+                    memory_value = item.memory.load(pointer, 256)
+                    raw_value = item.solver.eval(memory_value, cast_to=bytes)
+                    value = raw_value.split(b"\\0", 1)[0]
                     if value and len(value) > 3:
                         results.append({"function": function.name, "address": hex(function.addr),
                                         "value": value.decode("utf-8", "replace")})
