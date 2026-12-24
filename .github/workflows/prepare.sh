@@ -66,7 +66,7 @@ install_ghidra() {
 install_python() {
   python3 -m venv "$W/.venv"
   "$W/.venv/bin/python" -m pip install --upgrade pip
-  "$W/.venv/bin/python" -m pip install lief capstone angr
+  "$W/.venv/bin/python" -m pip install lief capstone angr claripy
 }
 
 pids=()
