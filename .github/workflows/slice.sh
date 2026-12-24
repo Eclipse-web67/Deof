@@ -19,6 +19,7 @@ import ghidra.app.script.GhidraScript;
 import ghidra.program.model.listing.*;
 import java.io.*;
 import java.nio.file.*;
+import java.util.HexFormat;
 public class Deof extends GhidraScript {
  public void run() throws Exception {
   String output = System.getenv("DEO_OUT");
