@@ -122,7 +122,7 @@ with open(sys.argv[2], "w") as f:
     pprint.pprint(value, stream=f, sort_dicts=True)
 PY
 cp "$AD/Info.plist" "$W/plist/"
-find "$AD" -maxdepth 1 -type f \( -name '*.car' -o -name '*.png' -o -name '*.jpg' -o -name '*.ttf' -o -name '*.otf' -o -name '*.mp3' -o -name '*.mp4' -o -name '*.wav' -o -name '*.json' \) -exec cp -n {} "$W/assets/" \;
+find "$AD" -maxdepth 1 -type f \( -name '*.car' -o -name '*.png' -o -name '*.jpg' -o -name '*.ttf' -o -name '*.otf' -o -name '*.mp3' -o -name '*.mp4' -o -name '*.wav' -o -name '*.json' \) -exec cp --update=none {} "$W/assets/" \;
 
 # Best-effort embedded entitlement extraction.
 python3 - "$BIN" "$O/01-entitlements.xml" <<'PY'
@@ -258,41 +258,66 @@ for ((i=0; i<WORKERS; i++)); do
 done
 echo "Sliced $TOTAL functions across $WORKERS workers."
 
-# Best-effort emulation runs separately and cannot fail the primary pipeline.
+# Optional angr analysis runs separately. Preserve diagnostics in the output artifact.
 (
   mkdir -p "$O/11-emulated"
-  python3 - "$BIN" "$O/11-emulated" > "$W/angr.log" 2>&1 <<'PY' || {
-import json, os, re, sys
-import angr, claripy
+  if python3 - "$BIN" "$O/11-emulated" > "$W/angr.log" 2>&1 <<'PY'
+import json, os, re, sys, traceback
+import angr
+import claripy
+
 binary, output = sys.argv[1:]
 os.makedirs(output, exist_ok=True)
 project = angr.Project(binary, auto_load_libs=False)
 cfg = project.analyses.CFGFast(normalize=True, resolve_indirect_jumps=False)
 pattern = re.compile(r"(decrypt|decode|xor|unmask)", re.I)
-results = []
-for function in [f for f in cfg.kb.functions.values() if pattern.search(f.name or "")][:100]:
+functions = [f for f in cfg.kb.functions.values() if pattern.search(f.name or "")][:100]
+results, errors = [], []
+arch = project.arch.name.upper()
+return_register = {
+    "AARCH64": "x0",
+    "ARMEL": "r0",
+    "ARMHF": "r0",
+    "AMD64": "rax",
+    "X86": "eax",
+}.get(arch)
+if functions and return_register is None:
+    raise RuntimeError(f"Unsupported angr architecture for return-value extraction: {project.arch.name}")
+for function in functions:
     try:
-        state = project.factory.call_state(function.addr, claripy.BVV(0, 64), claripy.BVV(0, 64))
+        state = project.factory.call_state(function.addr, claripy.BVV(0, project.arch.bits),
+                                           claripy.BVV(0, project.arch.bits))
         manager = project.factory.simgr(state)
         manager.run(n=50)
         for item in manager.deadended + manager.active:
             try:
-                pointer = item.solver.eval(item.regs.x0)
+                pointer = item.solver.eval(getattr(item.regs, return_register))
                 if 0 < pointer < 0xffffffff:
                     value = item.mem[pointer].string.concrete
                     if value and len(value) > 3:
                         results.append({"function": function.name, "address": hex(function.addr),
                                         "value": value.decode("utf-8", "replace")})
-            except Exception:
-                pass
-    except Exception:
-        pass
-with open(os.path.join(output, "recovered.json"), "w") as f:
+            except Exception as exc:
+                errors.append({"function": function.name, "address": hex(function.addr),
+                               "error": str(exc)})
+with open(os.path.join(output, "recovered.json"), "w", encoding="utf-8") as f:
     json.dump(results, f, indent=2)
+with open(os.path.join(output, "analysis-status.json"), "w", encoding="utf-8") as f:
+    json.dump({"status": "no_matching_functions" if not functions else "completed",
+               "architecture": project.arch.name, "functions_examined": len(functions),
+               "recovered_values": len(results), "individual_errors": len(errors),
+               "errors": errors[:100]}, f, indent=2)
+print(f"angr completed: {len(functions)} functions examined, {len(results)} values recovered, {len(errors)} per-state errors")
 PY
-    echo "angr analysis failed; see wp/angr.log" > "$O/11-emulated/README.txt"
+  then
+    cp "$W/angr.log" "$O/11-emulated/angr.log"
+  else
+    cp "$W/angr.log" "$O/11-emulated/angr.log"
+    echo "angr analysis failed; see angr.log in this directory." > "$O/11-emulated/README.txt"
     printf '[]\n' > "$O/11-emulated/recovered.json"
-  }
+    printf '{"status":"failed","log":"angr.log"}\n' > "$O/11-emulated/analysis-status.json"
+    echo "WARNING: optional angr analysis failed; diagnostics are included in the archive." >&2
+  fi
 ) &
 ANGR_PID=$!
 
