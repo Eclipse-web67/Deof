@@ -291,17 +291,25 @@ for function in functions:
         manager.run(n=50)
         for item in manager.deadended + manager.active:
             try:
+                stage = "read_return_pointer"
                 pointer = item.solver.eval(getattr(item.regs, return_register))
                 if pointer > 0:
+                    stage = "load_return_memory"
                     memory_value = item.memory.load(pointer, 256)
-                    raw_value = item.solver.eval(memory_value, cast_to=bytes)
+                    stage = "concretize_return_memory"
+                    # Avoid Claripy's cast_to=bytes FFI conversion path. Solver.eval()
+                    # returns a Python integer, which can be converted deterministically.
+                    concrete_value = item.solver.eval(memory_value)
+                    byteorder = "little" if project.arch.memory_endness == "Iend_LE" else "big"
+                    raw_value = int(concrete_value).to_bytes(256, byteorder=byteorder)
                     value = raw_value.split(b"\\0", 1)[0]
                     if value and len(value) > 3:
                         results.append({"function": function.name, "address": hex(function.addr),
                                         "value": value.decode("utf-8", "replace")})
             except Exception as exc:
                 errors.append({"function": function.name, "address": hex(function.addr),
-                               "error": str(exc)})
+                               "stage": locals().get("stage", "unknown"),
+                               "error": f"{type(exc).__name__}: {exc}"})
     except Exception as exc:
         errors.append({"function": function.name, "address": hex(function.addr),
                        "error": str(exc)})
