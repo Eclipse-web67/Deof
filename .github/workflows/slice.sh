@@ -30,14 +30,14 @@ public class Deof extends GhidraScript {
   int found = 0, completed = 0, failed = 0, missing = 0;
   try (PrintWriter failures = new PrintWriter(new File(output, "_failed-functions.tsv"))) {
    for (String line : Files.readAllLines(Paths.get(System.getenv("DEO_SLICE")))) {
-    String[] fields = line.split("\\t", 2);
+    String[] fields = line.split("\t", 2);
     String address = fields.length > 0 ? fields[0] : "unknown";
     String name = fields.length > 1 ? fields[1] : "unknown";
     try {
      Function function = manager.getFunctionAt(toAddr(address));
      if (function == null) {
       missing++;
-      failures.println(address + "\\t" + name + "\\tNOT_FOUND");
+      failures.println(address + "\t" + name + "\\tNOT_FOUND");
       continue;
      }
      found++;
@@ -53,11 +53,11 @@ public class Deof extends GhidraScript {
      } else {
       failed++;
       String message = result == null ? "NO_RESULT" : result.getErrorMessage();
-      failures.println(address + "\\t" + name + "\\t" + (message == null ? "INCOMPLETE" : message.replaceAll("[\\r\\n\\t]+", " ")));
+      failures.println(address + "\t" + name + "\t" + (message == null ? "INCOMPLETE" : message.replaceAll("[\\r\\n\\t]+", " ")));
      }
     } catch (Exception exception) {
      failed++;
-     failures.println(address + "\\t" + name + "\\t" + exception.getClass().getSimpleName() + ": " + String.valueOf(exception.getMessage()).replaceAll("[\\r\\n\\t]+", " "));
+     failures.println(address + "\t" + name + "\t" + exception.getClass().getSimpleName() + ": " + String.valueOf(exception.getMessage()).replaceAll("[\\r\\n\\t]+", " "));
     }
    }
   }
