@@ -19,6 +19,7 @@ import ghidra.app.script.GhidraScript;
 import ghidra.program.model.listing.*;
 import java.io.*;
 import java.nio.file.*;
+import java.util.HexFormat;
 public class Deof extends GhidraScript {
  public void run() throws Exception {
   String output = System.getenv("DEO_OUT");
@@ -27,8 +28,9 @@ public class Deof extends GhidraScript {
   if (!decompiler.openProgram(currentProgram))
    throw new IOException("Could not open current Ghidra program");
   FunctionManager manager = currentProgram.getFunctionManager();
-  int found = 0, completed = 0, failed = 0, missing = 0;
-  try (PrintWriter failures = new PrintWriter(new File(output, "_failed-functions.tsv"))) {
+  int found = 0, completed = 0, fallback = 0, failed = 0, missing = 0;
+  try (PrintWriter failures = new PrintWriter(new File(output, "_failed-functions.tsv"));
+       PrintWriter fallbacks = new PrintWriter(new File(output, "_fallback-functions.tsv"))) {
    for (String line : Files.readAllLines(Paths.get(System.getenv("DEO_SLICE")))) {
     String[] fields = line.split("\t", 2);
     String address = fields.length > 0 ? fields[0] : "unknown";
@@ -71,7 +73,32 @@ public class Deof extends GhidraScript {
             lastProcessFailure);
       }
      }
-     if (lastProcessFailure != null) throw lastProcessFailure;
+     if (lastProcessFailure != null) {
+      // Preserve the function's instruction listing if the native decompiler
+      // repeatedly crashes, rather than silently losing the function.
+      File destination = new File(output, "function_" + function.getEntryPoint() + ".asm");
+      int instructionCount = 0;
+      try (PrintWriter writer = new PrintWriter(destination)) {
+       writer.println("; " + function.getName() + " @" + function.getEntryPoint());
+       writer.println("; C decompilation unavailable: native decompiler process died after 3 attempts.");
+       InstructionIterator instructions = currentProgram.getListing().getInstructions(function.getBody(), true);
+       while (instructions.hasNext()) {
+        Instruction instruction = instructions.next();
+        writer.printf("%s  %s  %s%n", instruction.getAddress(),
+            HexFormat.of().formatHex(instruction.getBytes()), instruction.toString());
+        instructionCount++;
+       }
+      }
+      if (instructionCount == 0)
+       throw new IOException("Decompiler crashed and no instructions were available for fallback export",
+           lastProcessFailure);
+      fallback++;
+      fallbacks.println(address + "\t" + name + "\tDECOMPILER_PROCESS_DIED; exported "
+          + instructionCount + " instructions to " + destination.getName());
+      println("WARN: exported assembly fallback for " + function.getEntryPoint()
+          + " (" + instructionCount + " instructions)");
+      continue;
+     }
      if (result != null && result.decompileCompleted() && result.getDecompiledFunction() != null) {
       // Address-based names are unique and avoid filesystem filename-length limits.
       File destination = new File(output, "function_" + function.getEntryPoint() + ".c");
@@ -96,10 +123,11 @@ public class Deof extends GhidraScript {
    summary.println("requested=" + Files.readAllLines(Paths.get(System.getenv("DEO_SLICE"))).size());
    summary.println("found=" + found);
    summary.println("completed=" + completed);
+   summary.println("fallback=" + fallback);
    summary.println("failed=" + failed);
    summary.println("missing=" + missing);
   }
-  println("DONE: completed=" + completed + " found=" + found + " failed=" + failed + " missing=" + missing);
+  println("DONE: completed=" + completed + " fallback=" + fallback + " found=" + found + " failed=" + failed + " missing=" + missing);
  }
 }
 JAVA

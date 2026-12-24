@@ -22,7 +22,7 @@ fi
 # Preserve per-worker summaries, skipped-function details, and raw Ghidra logs.
 SUMMARY="$O/10-decompilation-diagnostics"
 mkdir -p "$SUMMARY"
-find "$O/09-ghidra" -maxdepth 1 -type f \( -name '_slice-*-summary.txt' -o -name '_slice-*-failed-functions.tsv' -o -name '_slice-*-decompile.log' \) -exec cp -t "$SUMMARY" {} +
+find "$O/09-ghidra" -maxdepth 1 -type f \( -name '_slice-*-summary.txt' -o -name '_slice-*-failed-functions.tsv' -o -name '_slice-*-fallback-functions.tsv' -o -name '_slice-*-decompile.log' \) -exec cp -t "$SUMMARY" {} +
 SUMMARY_COUNT=$(find "$SUMMARY" -maxdepth 1 -name '_slice-*-summary.txt' | wc -l)
 if [[ "$SUMMARY_COUNT" -eq 0 ]]; then
   echo "ERROR: No worker diagnostics were collected; refusing to label decompilation complete." >&2
@@ -37,10 +37,13 @@ if [[ "$SUMMARY_COUNT" -ne "$WORKER_COUNT" ]]; then
 fi
 REQUESTED_COUNT=$(awk -F= '/^requested=/{n+=$2} END{print n+0}' "$SUMMARY"/*-summary.txt)
 COMPLETED_COUNT=$(awk -F= '/^completed=/{n+=$2} END{print n+0}' "$SUMMARY"/*-summary.txt)
+FALLBACK_COUNT=$(awk -F= '/^fallback=/{n+=$2} END{print n+0}' "$SUMMARY"/*-summary.txt)
 FAILED_COUNT=$(awk -F= '/^failed=/{n+=$2} END{print n+0}' "$SUMMARY"/*-summary.txt)
 MISSING_COUNT=$(awk -F= '/^missing=/{n+=$2} END{print n+0}' "$SUMMARY"/*-summary.txt)
-if [[ "$FAILED_COUNT" -eq 0 && "$MISSING_COUNT" -eq 0 && "$COMPLETED_COUNT" -eq "$REQUESTED_COUNT" ]]; then
+if [[ "$FAILED_COUNT" -eq 0 && "$MISSING_COUNT" -eq 0 && "$FALLBACK_COUNT" -eq 0 && "$COMPLETED_COUNT" -eq "$REQUESTED_COUNT" ]]; then
   DECOMPILATION_STATUS="complete"
+elif [[ "$FAILED_COUNT" -eq 0 && "$MISSING_COUNT" -eq 0 && $((COMPLETED_COUNT + FALLBACK_COUNT)) -eq "$REQUESTED_COUNT" ]]; then
+  DECOMPILATION_STATUS="covered_with_assembly_fallback"
 else
   DECOMPILATION_STATUS="partial"
 fi
@@ -49,6 +52,7 @@ fi
   printf 'workers=%s\n' "$WORKER_COUNT"
   printf 'requested_functions=%s\n' "$REQUESTED_COUNT"
   printf 'completed_functions=%s\n' "$COMPLETED_COUNT"
+  printf 'assembly_fallback_functions=%s\n' "$FALLBACK_COUNT"
   printf 'failed_functions=%s\n' "$FAILED_COUNT"
   printf 'missing_functions=%s\n' "$MISSING_COUNT"
 } > "$SUMMARY/overall-summary.txt"
@@ -63,10 +67,11 @@ cat > "$O/START-HERE-GUIDE.txt" <<TXT
 
 09-ghidra/
   Decompiled C output from the parallel Ghidra workers.
+  Functions that crash Ghidra repeatedly are preserved as .asm instruction listings.
 
 10-decompilation-diagnostics/
   Per-worker completion counts, failed-function lists, and Ghidra logs.
-  Check overall-summary.txt before treating the output as complete.
+  Check overall-summary.txt and the fallback list; assembly fallback is not C decompilation.
 
 04-headers/
   Objective-C headers, when supported by ipsw.
@@ -103,6 +108,7 @@ TXT
   echo "- Decompilation status: $DECOMPILATION_STATUS"
   echo "- Functions requested: $REQUESTED_COUNT"
   echo "- Functions completed: $COMPLETED_COUNT"
+  echo "- Assembly fallback functions: $FALLBACK_COUNT"
   echo "- Functions failed: $FAILED_COUNT"
   echo "- Functions missing: $MISSING_COUNT"
   echo "- Decompiled C files: $CFILES"
