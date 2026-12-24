@@ -264,7 +264,6 @@ echo "Sliced $TOTAL functions across $WORKERS workers."
   if python3 - "$BIN" "$O/11-emulated" > "$W/angr.log" 2>&1 <<'PY'
 import json, os, re, sys, traceback
 import angr
-import claripy
 
 binary, output = sys.argv[1:]
 os.makedirs(output, exist_ok=True)
@@ -285,8 +284,8 @@ if functions and return_register is None:
     raise RuntimeError(f"Unsupported angr architecture for return-value extraction: {project.arch.name}")
 for function in functions:
     try:
-        state = project.factory.call_state(function.addr, claripy.BVV(0, project.arch.bits),
-                                           claripy.BVV(0, project.arch.bits))
+        # Avoid passing Claripy ASTs as untyped FFI arguments.
+        state = project.factory.call_state(function.addr)
         manager = project.factory.simgr(state)
         manager.run(n=50)
         for item in manager.deadended + manager.active:
@@ -302,7 +301,7 @@ for function in functions:
                     concrete_value = item.solver.eval(memory_value)
                     byteorder = "little" if project.arch.memory_endness == "Iend_LE" else "big"
                     raw_value = int(concrete_value).to_bytes(256, byteorder=byteorder)
-                    value = raw_value.split(b"\\0", 1)[0]
+                    value = raw_value.split(b"\0", 1)[0]
                     if value and len(value) > 3:
                         results.append({"function": function.name, "address": hex(function.addr),
                                         "value": value.decode("utf-8", "replace")})
@@ -312,7 +311,8 @@ for function in functions:
                                "error": f"{type(exc).__name__}: {exc}"})
     except Exception as exc:
         errors.append({"function": function.name, "address": hex(function.addr),
-                       "error": str(exc)})
+                       "stage": "call_state_or_simulation",
+                       "error": f"{type(exc).__name__}: {exc}"})
 with open(os.path.join(output, "recovered.json"), "w", encoding="utf-8") as f:
     json.dump(results, f, indent=2)
 with open(os.path.join(output, "analysis-status.json"), "w", encoding="utf-8") as f:
