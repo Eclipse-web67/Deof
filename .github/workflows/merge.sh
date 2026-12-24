@@ -29,7 +29,25 @@ if [[ "$SUMMARY_COUNT" -eq 0 ]]; then
   echo "ERROR: No worker diagnostics were collected; refusing to label decompilation complete." >&2
   exit 1
 fi
-printf 'worker_summaries=%s\\nfailed_or_missing_functions=%s\\n' "$SUMMARY_COUNT" "$FAILED_COUNT" > "$SUMMARY/overall-summary.txt"
+WORKER_COUNT=$(find "$O/09-ghidra" -maxdepth 1 -type f -name '_slice-[0-9]*.txt' | wc -l)
+if [[ "$SUMMARY_COUNT" -ne "$WORKER_COUNT" ]]; then
+  echo "ERROR: Expected $WORKER_COUNT worker summaries but found $SUMMARY_COUNT." >&2
+  exit 1
+fi
+REQUESTED_COUNT=$(awk -F= '/^requested=/{n+=$2} END{print n+0}' "$SUMMARY"/*-summary.txt)
+COMPLETED_COUNT=$(awk -F= '/^completed=/{n+=$2} END{print n+0}' "$SUMMARY"/*-summary.txt)
+FAILED_COUNT=$(awk -F= '/^failed=/{n+=$2} END{print n+0}' "$SUMMARY"/*-summary.txt)
+MISSING_COUNT=$(awk -F= '/^missing=/{n+=$2} END{print n+0}' "$SUMMARY"/*-summary.txt)
+if [[ "$FAILED_COUNT" -eq 0 && "$MISSING_COUNT" -eq 0 && "$COMPLETED_COUNT" -eq "$REQUESTED_COUNT" ]]; then
+  DECOMPILATION_STATUS="complete"
+else
+  DECOMPILATION_STATUS="partial"
+fi
+{
+  printf 'decompilation_status=%s\\n' "$DECOMPILATION_STATUS"
+  printf 'workers=%s\\nrequested_functions=%s\\ncompleted_functions=%s\\nfailed_functions=%s\\nmissing_functions=%s\\n' \
+    "$WORKER_COUNT" "$REQUESTED_COUNT" "$COMPLETED_COUNT" "$FAILED_COUNT" "$MISSING_COUNT"
+} > "$SUMMARY/overall-summary.txt"
 
 cat > "$O/START-HERE-GUIDE.txt" <<TXT
 =====================================================
