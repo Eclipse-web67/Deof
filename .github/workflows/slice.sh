@@ -41,7 +41,20 @@ public class Deof extends GhidraScript {
       continue;
      }
      found++;
-     DecompileResults result = decompiler.decompileFunction(function, 60, monitor);
+     DecompileResults result;
+     try {
+      result = decompiler.decompileFunction(function, 60, monitor);
+     } catch (Exception firstFailure) {
+      String firstMessage = String.valueOf(firstFailure.getMessage()).toLowerCase();
+      if (!firstMessage.contains("process died")) throw firstFailure;
+      // Ghidra may throw when its decompiler process dies instead of returning
+      // an incomplete result. Reopen the interface and retry that function once.
+      decompiler.dispose();
+      decompiler = new DecompInterface();
+      if (!decompiler.openProgram(currentProgram))
+       throw new IOException("Could not restart Ghidra decompiler after process failure", firstFailure);
+      result = decompiler.decompileFunction(function, 60, monitor);
+     }
      if (result != null && !result.decompileCompleted() && result.getErrorMessage() != null
          && result.getErrorMessage().toLowerCase().contains("process died")) {
       decompiler.dispose();
