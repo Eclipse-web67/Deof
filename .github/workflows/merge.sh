@@ -19,6 +19,9 @@ if [[ "$CFILES" -eq 0 ]]; then
   find "$O/09-ghidra" -maxdepth 2 -type f -print >&2
   exit 1
 fi
+
+# Build searchable function, string, and candidate-reference indexes from the merged output.
+python3 .github/workflows/build-index.py "$O/09-ghidra"
 # Preserve per-worker summaries, skipped-function details, and raw Ghidra logs.
 SUMMARY="$O/10-decompilation-diagnostics"
 mkdir -p "$SUMMARY"
@@ -72,6 +75,11 @@ cat > "$O/START-HERE-GUIDE.txt" <<TXT
 10-decompilation-diagnostics/
   Per-worker completion counts, failed-function lists, and Ghidra logs.
   Check overall-summary.txt and the fallback list; assembly fallback is not C decompilation.
+
+12-search-index/
+  functions.tsv: searchable function names, addresses, formats, and file paths.
+  strings.tsv: string literals found in decompiled C, with source locations.
+  references.tsv: candidate address cross-references; verify before treating as call edges.
 
 04-headers/
   Objective-C headers, when supported by ipsw.
