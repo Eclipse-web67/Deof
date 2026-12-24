@@ -173,13 +173,13 @@ PY
 
 # Optional IPSW metadata extraction; failures are recorded rather than hidden.
 mkdir -p "$W/headers" "$O/04-headers"
-if ipsw class-dump "$BIN" --output "$W/headers" > "$W/class-dump.log" 2>&1; then
+if ipsw class-dump "$BIN" --headers --output "$W/headers" > "$W/class-dump.log" 2>&1; then
   cp -a "$W/headers/." "$O/04-headers/" 2>/dev/null || :
 else
   echo "ipsw class-dump failed; see class-dump.log in the run logs." > "$O/04-headers/README.txt"
   cat "$W/class-dump.log" >&2
 fi
-if ! ipsw swift-info "$BIN" > "$O/05-swift-metadata.txt" 2>"$W/swift-info.log"; then
+if ! ipsw swift-dump "$BIN" --demangle > "$O/05-swift-metadata.txt" 2>"$W/swift-info.log"; then
   echo "ipsw swift-info failed; see run logs." > "$O/05-swift-metadata.txt"
   cat "$W/swift-info.log" >&2
 fi
