@@ -292,7 +292,7 @@ for function in functions:
         for item in manager.deadended + manager.active:
             try:
                 pointer = item.solver.eval(getattr(item.regs, return_register))
-                if 0 < pointer < 0xffffffff:
+                if pointer > 0:
                     value = item.mem[pointer].string.concrete
                     if value and len(value) > 3:
                         results.append({"function": function.name, "address": hex(function.addr),
