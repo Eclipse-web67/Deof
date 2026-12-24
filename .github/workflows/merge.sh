@@ -22,11 +22,9 @@ fi
 # Preserve per-worker summaries, skipped-function details, and raw Ghidra logs.
 SUMMARY="$O/10-decompilation-diagnostics"
 mkdir -p "$SUMMARY"
-cp -a "$O/09-ghidra/"_slice-summary.txt "$SUMMARY/" 2>/dev/null || true
-cp -a "$O/09-ghidra/"_failed-functions.tsv "$SUMMARY/" 2>/dev/null || true
-cp -a "$O/09-ghidra/"_decompile.log "$SUMMARY/" 2>/dev/null || true
-SUMMARY_COUNT=$(find "$SUMMARY" -maxdepth 1 -name '*_slice-summary.txt' | wc -l)
-FAILED_COUNT=$(find "$SUMMARY" -maxdepth 1 -name '*_failed-functions.tsv' -exec cat {} + 2>/dev/null | wc -l)
+find "$O/09-ghidra" -maxdepth 1 -type f \\( -name '_slice-*-summary.txt' -o -name '_slice-*-failed-functions.tsv' -o -name '_slice-*-decompile.log' \\) -exec cp -t "$SUMMARY" {} +
+SUMMARY_COUNT=$(find "$SUMMARY" -maxdepth 1 -name '_slice-*-summary.txt' | wc -l)
+FAILED_COUNT=$(find "$SUMMARY" -maxdepth 1 -name '_slice-*-failed-functions.tsv' -exec cat {} + 2>/dev/null | wc -l)
 if [[ "$SUMMARY_COUNT" -eq 0 ]]; then
   echo "ERROR: No worker diagnostics were collected; refusing to label decompilation complete." >&2
   exit 1
