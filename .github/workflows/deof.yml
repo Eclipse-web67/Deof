@@ -35,7 +35,7 @@ jobs:
   validate:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Check shell script syntax
         run: |
           bash -n .github/workflows/prepare.sh
@@ -57,8 +57,9 @@ jobs:
           printf '#!/usr/bin/env bash\necho artifact-round-trip-ok\n' > "$HOME/.ghidra/support/analyzeHeadless"
           chmod +x "$HOME/.ghidra/support/analyzeHeadless"
           tar -czf ghidra-tools.tar.gz -C "$HOME" .ghidra
-          tar -tzf ghidra-tools.tar.gz | grep -qx .ghidra/support/analyzeHeadless
-      - uses: actions/upload-artifact@v4
+          tar -tzf ghidra-tools.tar.gz > ghidra-tools.contents.txt
+          grep -Fxq .ghidra/support/analyzeHeadless ghidra-tools.contents.txt
+      - uses: actions/upload-artifact@v7
         with:
           name: test-ghidra-tools
           path: ghidra-tools.tar.gz
@@ -70,7 +71,7 @@ jobs:
     needs: test-ghidra-artifact-upload
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: test-ghidra-tools
           path: downloaded
@@ -92,8 +93,8 @@ jobs:
       an: ${{ steps.meta.outputs.an }}
       matrix: ${{ steps.meta.outputs.matrix }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/cache@v4
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
         with:
           path: |
             ~/.cache/deof-tools
@@ -106,13 +107,13 @@ jobs:
           RELEASE_TAG: ${{ inputs.tag }}
           IPA_NAME: ${{ inputs.name }}
           WORKERS: ${{ inputs.workers }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: 1-Prepared-Data
           path: wp/out
           retention-days: 1
           if-no-files-found: error
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: 1-Full-App-Bundle
           path: wp/full
@@ -123,19 +124,19 @@ jobs:
           test -x "$HOME/.ghidra/support/analyzeHeadless"
           tar -czf wp/ghidra-tools.tar.gz -C "$HOME" .ghidra
           tar -tzf wp/ghidra-tools.tar.gz | grep -qx .ghidra/support/analyzeHeadless
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: TEMP-Ghidra-Tools
           path: wp/ghidra-tools.tar.gz
           retention-days: 1
           if-no-files-found: error
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: TEMP-Ghidra-Database
           path: wp/gp
           retention-days: 1
           if-no-files-found: error
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: TEMP-Function-Slices
           path: wp/slices
@@ -158,12 +159,12 @@ jobs:
       matrix:
         slice: ${{ fromJSON(needs.prepare.outputs.matrix) }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/cache@v4
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
         with:
           path: ~/.ghidra
           key: deof-ghidra-12.2-${{ runner.os }}
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: TEMP-Ghidra-Tools
           path: ghidra-artifact
@@ -172,11 +173,11 @@ jobs:
           test -s ghidra-artifact/ghidra-tools.tar.gz
           tar -xzf ghidra-artifact/ghidra-tools.tar.gz -C "$HOME"
           test -x "$HOME/.ghidra/support/analyzeHeadless"
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: TEMP-Ghidra-Database
           path: gp
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: TEMP-Function-Slices
           path: slices
@@ -185,7 +186,7 @@ jobs:
         env:
           SLICE: ${{ matrix.slice }}
           APP_NAME: ${{ needs.prepare.outputs.an }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: TEMP-Decompiled-Part-${{ matrix.slice }}
           path: wo/out
@@ -197,16 +198,16 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           name: 1-Prepared-Data
           path: wf/out
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: 1-Full-App-Bundle
           path: wf/full
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: TEMP-Decompiled-Part-*
           path: wf/d
@@ -217,7 +218,7 @@ jobs:
         run: bash .github/workflows/merge.sh "$APP_NAME"
         env:
           APP_NAME: ${{ needs.prepare.outputs.an }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: DOWNLOAD-THIS-Full-Dump
           path: wf/*.zip
