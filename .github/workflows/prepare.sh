@@ -315,12 +315,16 @@ for function in functions:
                        "error": f"{type(exc).__name__}: {exc}"})
 with open(os.path.join(output, "recovered.json"), "w", encoding="utf-8") as f:
     json.dump(results, f, indent=2)
+status = ("no_matching_functions" if not functions else
+          "recovered" if results else
+          "inconclusive" if not errors else "partial_failure")
 with open(os.path.join(output, "analysis-status.json"), "w", encoding="utf-8") as f:
-    json.dump({"status": "no_matching_functions" if not functions else "completed",
-               "architecture": project.arch.name, "functions_examined": len(functions),
-               "recovered_values": len(results), "individual_errors": len(errors),
+    json.dump({"status": status, "architecture": project.arch.name,
+               "functions_examined": len(functions), "recovered_values": len(results),
+               "individual_errors": len(errors), "recovery_success": bool(results),
+               "limitations": ["No values were recovered; a completed simulation is not proof of successful deobfuscation."] if not results else [],
                "errors": errors[:100]}, f, indent=2)
-print(f"angr completed: {len(functions)} functions examined, {len(results)} values recovered, {len(errors)} per-state errors")
+print(f"angr status={status}: {len(functions)} functions examined, {len(results)} values recovered, {len(errors)} per-state errors")
 PY
   then
     cp "$W/angr.log" "$O/11-emulated/angr.log"

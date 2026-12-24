@@ -19,6 +19,37 @@ if [[ "$CFILES" -eq 0 ]]; then
   find "$O/09-ghidra" -maxdepth 2 -type f -print >&2
   exit 1
 fi
+# Preserve per-worker summaries, skipped-function details, and raw Ghidra logs.
+SUMMARY="$O/10-decompilation-diagnostics"
+mkdir -p "$SUMMARY"
+find "$O/09-ghidra" -maxdepth 1 -type f \( -name '_slice-*-summary.txt' -o -name '_slice-*-failed-functions.tsv' -o -name '_slice-*-decompile.log' \) -exec cp -t "$SUMMARY" {} +
+SUMMARY_COUNT=$(find "$SUMMARY" -maxdepth 1 -name '_slice-*-summary.txt' | wc -l)
+if [[ "$SUMMARY_COUNT" -eq 0 ]]; then
+  echo "ERROR: No worker diagnostics were collected; refusing to label decompilation complete." >&2
+  exit 1
+fi
+WORKER_COUNT=$(find "$O/09-ghidra" -maxdepth 1 -type f -name '_slice-[0-9]*.txt' | wc -l)
+if [[ "$SUMMARY_COUNT" -ne "$WORKER_COUNT" ]]; then
+  echo "ERROR: Expected $WORKER_COUNT worker summaries but found $SUMMARY_COUNT." >&2
+  exit 1
+fi
+REQUESTED_COUNT=$(awk -F= '/^requested=/{n+=$2} END{print n+0}' "$SUMMARY"/*-summary.txt)
+COMPLETED_COUNT=$(awk -F= '/^completed=/{n+=$2} END{print n+0}' "$SUMMARY"/*-summary.txt)
+FAILED_COUNT=$(awk -F= '/^failed=/{n+=$2} END{print n+0}' "$SUMMARY"/*-summary.txt)
+MISSING_COUNT=$(awk -F= '/^missing=/{n+=$2} END{print n+0}' "$SUMMARY"/*-summary.txt)
+if [[ "$FAILED_COUNT" -eq 0 && "$MISSING_COUNT" -eq 0 && "$COMPLETED_COUNT" -eq "$REQUESTED_COUNT" ]]; then
+  DECOMPILATION_STATUS="complete"
+else
+  DECOMPILATION_STATUS="partial"
+fi
+{
+  printf 'decompilation_status=%s\n' "$DECOMPILATION_STATUS"
+  printf 'workers=%s\n' "$WORKER_COUNT"
+  printf 'requested_functions=%s\n' "$REQUESTED_COUNT"
+  printf 'completed_functions=%s\n' "$COMPLETED_COUNT"
+  printf 'failed_functions=%s\n' "$FAILED_COUNT"
+  printf 'missing_functions=%s\n' "$MISSING_COUNT"
+} > "$SUMMARY/overall-summary.txt"
 
 cat > "$O/START-HERE-GUIDE.txt" <<TXT
 =====================================================
@@ -30,6 +61,10 @@ cat > "$O/START-HERE-GUIDE.txt" <<TXT
 
 09-ghidra/
   Decompiled C output from the parallel Ghidra workers.
+
+10-decompilation-diagnostics/
+  Per-worker completion counts, failed-function lists, and Ghidra logs.
+  Check overall-summary.txt before treating the output as complete.
 
 04-headers/
   Objective-C headers, when supported by ipsw.
@@ -63,6 +98,11 @@ TXT
 {
   echo ""
   echo "## Final bundle statistics"
+  echo "- Decompilation status: $DECOMPILATION_STATUS"
+  echo "- Functions requested: $REQUESTED_COUNT"
+  echo "- Functions completed: $COMPLETED_COUNT"
+  echo "- Functions failed: $FAILED_COUNT"
+  echo "- Functions missing: $MISSING_COUNT"
   echo "- Decompiled C files: $CFILES"
   echo "- Header files: $(find "$O/04-headers" -type f 2>/dev/null | wc -l)"
   echo "- Full app bundle size: $(du -sh "$O/15-Full-App-Bundle" | cut -f1)"

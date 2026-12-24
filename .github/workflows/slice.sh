@@ -27,29 +27,49 @@ public class Deof extends GhidraScript {
   if (!decompiler.openProgram(currentProgram))
    throw new IOException("Could not open current Ghidra program");
   FunctionManager manager = currentProgram.getFunctionManager();
-  int found = 0, completed = 0;
-  for (String line : Files.readAllLines(Paths.get(System.getenv("DEO_SLICE")))) {
-   try {
-    String[] fields = line.split("\\t", 2);
-    Function function = manager.getFunctionAt(toAddr(fields[0]));
-    if (function == null) continue;
-    found++;
-    DecompileResults result = decompiler.decompileFunction(function, 60, monitor);
-    if (result != null && result.decompileCompleted()) {
-     String safeName = function.getName().replaceAll("[^A-Za-z0-9_.-]", "_");
-     File destination = new File(output, safeName + "_" + function.getEntryPoint() + ".c");
-     try (PrintWriter writer = new PrintWriter(destination)) {
-      writer.println("// " + function.getName() + " @" + function.getEntryPoint());
-      writer.println(result.getDecompiledFunction().getC());
+  int found = 0, completed = 0, failed = 0, missing = 0;
+  try (PrintWriter failures = new PrintWriter(new File(output, "_failed-functions.tsv"))) {
+   for (String line : Files.readAllLines(Paths.get(System.getenv("DEO_SLICE")))) {
+    String[] fields = line.split("\t", 2);
+    String address = fields.length > 0 ? fields[0] : "unknown";
+    String name = fields.length > 1 ? fields[1] : "unknown";
+    try {
+     Function function = manager.getFunctionAt(toAddr(address));
+     if (function == null) {
+      missing++;
+      failures.println(address + "\t" + name + "\tNOT_FOUND");
+      continue;
      }
-     completed++;
+     found++;
+     DecompileResults result = decompiler.decompileFunction(function, 60, monitor);
+     if (result != null && result.decompileCompleted() && result.getDecompiledFunction() != null) {
+      String safeName = function.getName().replaceAll("[^A-Za-z0-9_.-]", "_");
+      File destination = new File(output, safeName + "_" + function.getEntryPoint() + ".c");
+      try (PrintWriter writer = new PrintWriter(destination)) {
+       writer.println("// " + function.getName() + " @" + function.getEntryPoint());
+       writer.println(result.getDecompiledFunction().getC());
+      }
+      completed++;
+     } else {
+      failed++;
+      String message = result == null ? "NO_RESULT" : result.getErrorMessage();
+      failures.println(address + "\t" + name + "\t" + (message == null ? "INCOMPLETE" : message.replaceAll("[\\r\\n\\t]+", " ")));
+     }
+    } catch (Exception exception) {
+     failed++;
+     failures.println(address + "\t" + name + "\t" + exception.getClass().getSimpleName() + ": " + String.valueOf(exception.getMessage()).replaceAll("[\\r\\n\\t]+", " "));
     }
-   } catch (Exception exception) {
-    println("Skipped function: " + exception.getMessage());
    }
   }
   decompiler.dispose();
-  println("DONE:" + completed + "/" + found);
+  try (PrintWriter summary = new PrintWriter(new File(output, "_slice-summary.txt"))) {
+   summary.println("requested=" + Files.readAllLines(Paths.get(System.getenv("DEO_SLICE"))).size());
+   summary.println("found=" + found);
+   summary.println("completed=" + completed);
+   summary.println("failed=" + failed);
+   summary.println("missing=" + missing);
+  }
+  println("DONE: completed=" + completed + " found=" + found + " failed=" + failed + " missing=" + missing);
  }
 }
 JAVA
@@ -58,4 +78,8 @@ DEO_OUT="$W/out" DEO_SLICE="$SF" "$HOME/.ghidra/support/analyzeHeadless" "$PROJE
   -process -noanalysis -scriptPath "$W" -postScript Deof.java > "$W/decompile.log" 2>&1 \
   || { tail -80 "$W/decompile.log" >&2; exit 1; }
 echo "Slice $SLICE produced $(find "$W/out" -type f -name '*.c' | wc -l) C source files."
+[[ -s "$W/out/_slice-summary.txt" ]] || { echo "ERROR: Ghidra did not produce a slice summary" >&2; exit 1; }
 echo "slice $SLICE completed" > "$W/out/_slice-$SLICE.txt"
+mv "$W/out/_slice-summary.txt" "$W/out/_slice-$SLICE-summary.txt"
+mv "$W/out/_failed-functions.tsv" "$W/out/_slice-$SLICE-failed-functions.tsv"
+cp "$W/decompile.log" "$W/out/_slice-$SLICE-decompile.log"
