@@ -48,7 +48,7 @@ jobs:
           shellcheck --severity=error .github/workflows/prepare.sh .github/workflows/slice.sh .github/workflows/merge.sh
       - name: Validate searchable index builder
         run: |
-          python3 -m py_compile .github/workflows/build-index.py
+          python3 -m py_compile .github/workflows/build-index.py .github/workflows/deobfuscate-binaries.py
           tmp="$(mktemp -d)"
           mkdir -p "$tmp/functions"
           cat > "$tmp/functions/function_1000000.c" <<'EOF'
