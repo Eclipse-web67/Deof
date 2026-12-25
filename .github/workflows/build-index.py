@@ -69,11 +69,15 @@ for path in root.rglob("function_*.c"):
         text = path.read_text(encoding="utf-8", errors="replace").lower()
     except OSError:
         continue
-    for address, (target_name, target_file) in address_lookup.items():
-        if source == target_file:
+    # Scan each source once, then resolve tokens through the address map.
+    # This avoids comparing every source file against every known function.
+    for token in re.findall(r"(?<![0-9a-f])(?:0x)?[0-9a-f]{6,16}(?![0-9a-f])", text):
+        address = token.removeprefix("0x")
+        target = address_lookup.get(address) or address_lookup.get("0x" + address)
+        if target is None:
             continue
-        bare = address.removeprefix("0x")
-        if re.search(r"(?<![0-9a-f])(?:0x)?" + re.escape(bare) + r"(?![0-9a-f])", text):
+        target_name, target_file = target
+        if source != target_file:
             xref_rows.add((source, address, target_name, target_file))
 
 with (out / "references.tsv").open("w", newline="", encoding="utf-8") as f:
