@@ -68,6 +68,9 @@ jobs:
           ; FUN_1000020 @1000020
           1000020: RET
           EOF
+          cat > "$tmp/functions/_ghidra-call-references.tsv" <<'EOF'
+          1000010	FUN_1000010	1000000	FUN_1000000	1000014	CALL
+          EOF
           python3 .github/workflows/build-index.py "$tmp"
           python3 - "$tmp/12-search-index" <<'PY'
           import csv, pathlib, sys
@@ -79,6 +82,7 @@ jobs:
           strings = read("strings.tsv")
           occurrences = read("string-occurrences.tsv")
           refs = read("references.tsv")
+          ghidra_refs = read("references-ghidra.tsv")
           assert len(functions) == 3, functions
           assert len(strings) == 1, strings
           assert strings[0]["string"] == "hello searchable world", strings
@@ -87,6 +91,9 @@ jobs:
           assert len(refs) == 1 and refs[0]["kind"] == "direct_call", refs
           assert refs[0]["target_address"] == "1000000", refs
           assert refs[0]["source_address"] == "1000010", refs
+          assert len(ghidra_refs) == 1, ghidra_refs
+          assert ghidra_refs[0]["reference_type"] == "CALL", ghidra_refs
+          assert ghidra_refs[0]["target_address"] == "1000000", ghidra_refs
           PY
 
   test-ghidra-artifact-upload:
