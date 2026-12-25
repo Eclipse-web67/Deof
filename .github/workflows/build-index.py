@@ -124,7 +124,7 @@ ghidra_edges = set()
 for path in root.rglob("_ghidra-call-references.tsv"):
     try:
         for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-            fields = line.split("\\t")
+            fields = line.split("\t")
             if len(fields) != 6:
                 continue
             source_address, source_name, target_address, target_name, instruction, ref_type = fields
@@ -141,7 +141,7 @@ for path in root.rglob("_ghidra-call-references.tsv"):
         continue
 
 with (out / "references-ghidra.tsv").open("w", newline="", encoding="utf-8") as stream:
-    writer = csv.writer(stream, delimiter="\\t")
+    writer = csv.writer(stream, delimiter="\t")
     writer.writerow(["source_address", "source_name", "source_file",
                      "target_address", "target_name", "target_file",
                      "instruction_address", "reference_type"])
