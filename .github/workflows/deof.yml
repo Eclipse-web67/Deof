@@ -46,6 +46,37 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq shellcheck
           shellcheck --severity=error .github/workflows/prepare.sh .github/workflows/slice.sh .github/workflows/merge.sh
+      - name: Validate searchable index builder
+        run: |
+          python3 -m py_compile .github/workflows/build-index.py
+          tmp="$(mktemp -d)"
+          mkdir -p "$tmp/functions"
+          cat > "$tmp/functions/function_1000000.c" <<'EOF'
+          // entry @1000000
+          const char *message = "hello searchable world";
+          EOF
+          cat > "$tmp/functions/function_1000010.c" <<'EOF'
+          // caller @1000010
+          void call_target(void) { ((void (*)(void))0x1000000)(); }
+          EOF
+          cat > "$tmp/functions/function_1000020.asm" <<'EOF'
+          ; fallback @1000020
+          1000020: RET
+          EOF
+          python3 .github/workflows/build-index.py "$tmp"
+          python3 - "$tmp/12-search-index" <<'PY'
+          import csv, pathlib, sys
+          root = pathlib.Path(sys.argv[1])
+          with (root / "functions.tsv").open() as f:
+              functions = list(csv.DictReader(f, delimiter="\\t"))
+          with (root / "strings.tsv").open() as f:
+              strings = list(csv.DictReader(f, delimiter="\\t"))
+          with (root / "references.tsv").open() as f:
+              refs = list(csv.DictReader(f, delimiter="\\t"))
+          assert len(functions) == 3, functions
+          assert any(row["string"] == "hello searchable world" for row in strings), strings
+          assert any(row["referenced_address"] == "1000000" for row in refs), refs
+          PY
 
   test-ghidra-artifact-upload:
     if: github.event_name == 'pull_request'
