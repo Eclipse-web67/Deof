@@ -121,7 +121,7 @@ if call_pattern:
 
 # Ghidra's reference manager can resolve call targets not visible as named C calls.
 ghidra_edges = set()
-for path in root.rglob("_ghidra-call-references.tsv"):
+for path in root.rglob("*-ghidra-call-references.tsv"):
     try:
         for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
             fields = line.split("\t")
