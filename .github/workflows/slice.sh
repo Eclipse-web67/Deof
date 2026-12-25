@@ -157,4 +157,6 @@ echo "Slice $SLICE produced $(find "$W/out" -type f -name '*.c' | wc -l) C sourc
 echo "slice $SLICE completed" > "$W/out/_slice-$SLICE.txt"
 mv "$W/out/_slice-summary.txt" "$W/out/_slice-$SLICE-summary.txt"
 mv "$W/out/_failed-functions.tsv" "$W/out/_slice-$SLICE-failed-functions.tsv"
+mv "$W/out/_fallback-functions.tsv" "$W/out/_slice-$SLICE-fallback-functions.tsv"
+mv "$W/out/_ghidra-call-references.tsv" "$W/out/_slice-$SLICE-ghidra-call-references.tsv"
 cp "$W/decompile.log" "$W/out/_slice-$SLICE-decompile.log"
