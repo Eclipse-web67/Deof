@@ -68,8 +68,11 @@ jobs:
           ; FUN_1000020 @1000020
           1000020: RET
           EOF
-          cat > "$tmp/functions/_ghidra-call-references.tsv" <<'EOF'
+          cat > "$tmp/functions/_slice-0-ghidra-call-references.tsv" <<'EOF'
           1000010	FUN_1000010	1000000	FUN_1000000	1000014	CALL
+          EOF
+          cat > "$tmp/functions/_slice-1-ghidra-call-references.tsv" <<'EOF'
+          1000010	FUN_1000010	1000020	FUN_1000020	1000018	CALL
           EOF
           python3 .github/workflows/build-index.py "$tmp"
           python3 - "$tmp/12-search-index" <<'PY'
@@ -91,9 +94,9 @@ jobs:
           assert len(refs) == 1 and refs[0]["kind"] == "direct_call", refs
           assert refs[0]["target_address"] == "1000000", refs
           assert refs[0]["source_address"] == "1000010", refs
-          assert len(ghidra_refs) == 1, ghidra_refs
-          assert ghidra_refs[0]["reference_type"] == "CALL", ghidra_refs
-          assert ghidra_refs[0]["target_address"] == "1000000", ghidra_refs
+          assert len(ghidra_refs) == 2, ghidra_refs
+          assert {row["target_address"] for row in ghidra_refs} == {"1000000", "1000020"}, ghidra_refs
+          assert all(row["reference_type"] == "CALL" for row in ghidra_refs), ghidra_refs
           PY
       - name: Test common encoded-string candidate extraction
         run: |
