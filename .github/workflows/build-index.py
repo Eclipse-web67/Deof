@@ -4,7 +4,7 @@ import ast
 import csv
 import re
 import sys
-from collections import Counter, defaultdict
+from collections import defaultdict
 from pathlib import Path
 
 root = Path(sys.argv[1])
