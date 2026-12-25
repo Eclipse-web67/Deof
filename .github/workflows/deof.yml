@@ -142,6 +142,7 @@ jobs:
             ~/.cache/deof-tools
             ~/.cache/pip
             ~/.ghidra
+            wp/.venv
           key: deof-ghidra-12.2-${{ runner.os }}
       - name: Prepare IPA and analysis data
         run: bash .github/workflows/prepare.sh "$RELEASE_TAG" "$IPA_NAME" "$WORKERS"
