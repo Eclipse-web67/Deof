@@ -119,11 +119,18 @@ def main():
                         "encrypted": encrypted,
                     })
                     for section in sections:
+                        sec_name = str(getattr(section, "name", ""))
+                        # Encoded strings are most likely in constant/data sections.
+                        # Skip executable code and very large sections to keep the scan bounded.
+                        if not any(token in sec_name.lower() for token in
+                                   ("cstring", "const", "cfstring", "objc", "swift", "literal", "data")):
+                            continue
+                        if int(getattr(section, "size", 0)) > 2 * 1024 * 1024:
+                            continue
                         try:
                             data = bytes(section.content)
                         except Exception:
                             continue
-                        sec_name = str(getattr(section, "name", ""))
                         offset = int(getattr(section, "offset", 0))
                         va = int(getattr(section, "virtual_address", 0))
                         sources = []
