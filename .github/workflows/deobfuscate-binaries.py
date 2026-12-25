@@ -154,8 +154,10 @@ def main():
                                 continue
                         # Single-byte XOR is reported only when the decoded text has
                         # strong semantic indicators; arbitrary printable noise is omitted.
+                        identity_table = bytes(range(256))
                         for key in range(1, 256):
-                            decoded = bytes(byte ^ key for byte in data)
+                            translation = bytes(value ^ key for value in range(256))
+                            decoded = data.translate(bytes.maketrans(identity_table, translation))
                             for match in PRINTABLE.finditer(decoded):
                                 value = text_value(match.group())
                                 if value and useful(value):
