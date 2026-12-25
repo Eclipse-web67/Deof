@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build searchable indexes from Ghidra C and assembly output."""
+"""Build clean string and direct-call indexes from Ghidra C/assembly output."""
 import ast
 import csv
 import re
@@ -13,86 +13,133 @@ out.mkdir(parents=True, exist_ok=True)
 sources = sorted(root.rglob("function_*.*"))
 functions = {}
 rows = []
+
+HEADER = re.compile(r"^(?://|;)\s*(.*?)\s+@(0x[0-9a-fA-F]+|[0-9a-fA-F]+)\s*$")
 for path in sources:
     if path.suffix not in {".c", ".asm"}:
         continue
     try:
-        first = path.open(encoding="utf-8", errors="replace").readline().strip()
+        with path.open(encoding="utf-8", errors="replace") as stream:
+            first = stream.readline().strip()
     except OSError:
         continue
-    # Ghidra output headers are "// name @address" for C and "; name @address" for ASM.
-    match = re.match(r"^[;/]\s*(.*?)\s+@(0x[0-9a-fA-F]+|[0-9a-fA-F]+)\s*$", first)
+    match = HEADER.match(first)
     if not match:
         continue
     name, address = match.groups()
-    address = address.lower()
+    address = address.lower().removeprefix("0x")
     kind = "C" if path.suffix == ".c" else "assembly"
     rel = path.relative_to(root).as_posix()
-    functions[address] = (name, rel)
+    functions[address] = (name, rel, kind)
     rows.append((address, name, kind, rel))
 
-with (out / "functions.tsv").open("w", newline="", encoding="utf-8") as f:
-    w = csv.writer(f, delimiter="\t")
-    w.writerow(["address", "name", "format", "file"])
-    w.writerows(sorted(rows))
+with (out / "functions.tsv").open("w", newline="", encoding="utf-8") as stream:
+    writer = csv.writer(stream, delimiter="\t")
+    writer.writerow(["address", "name", "format", "file"])
+    writer.writerows(sorted(rows))
 
-# Extract unique printable C string literals, retaining every source location.
-string_rows = set()
+# Keep only genuine printable text. Occurrences are preserved separately so the
+# main strings index is unique and searchable without losing source locations.
+string_occurrences = set()
 for path in root.rglob("function_*.c"):
     rel = path.relative_to(root).as_posix()
     try:
-        text = path.read_text(encoding="utf-8", errors="replace")
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
         continue
-    for line_no, line in enumerate(text.splitlines(), 1):
-        # Match ordinary quoted literals; skip character literals and malformed escapes.
+    for line_no, line in enumerate(lines, 1):
         for token in re.findall(r'"(?:\\.|[^"\\])*"', line):
             try:
                 value = ast.literal_eval(token)
             except (SyntaxError, ValueError):
                 continue
-            if isinstance(value, str) and len(value) >= 4 and any(ch.isprintable() for ch in value):
-                string_rows.add((value.replace("\t", " ").replace("\n", "\\n"), rel, line_no))
+            if not isinstance(value, str):
+                continue
+            value = value.strip()
+            if len(value) < 4 or "\ufffd" in value:
+                continue
+            if any(not (char.isprintable() or char in "\t\r\n") for char in value):
+                continue
+            if not any(char.isalnum() for char in value):
+                continue
+            if len(set(value)) == 1:
+                continue
+            string_occurrences.add((value, rel, line_no))
 
-with (out / "strings.tsv").open("w", newline="", encoding="utf-8") as f:
-    w = csv.writer(f, delimiter="\t")
-    w.writerow(["string", "file", "line"])
-    w.writerows(sorted(string_rows, key=lambda x: (x[0].casefold(), x[1], x[2])))
+locations = defaultdict(list)
+for value, rel, line_no in string_occurrences:
+    locations[value].append((rel, line_no))
 
-# Heuristic cross-reference index: list known function entry addresses mentioned
-# in another function's decompiled source. These are hints, not proven call edges.
-address_lookup = {a: (n, p) for a, (n, p) in functions.items()}
-xref_rows = set()
-for path in root.rglob("function_*.c"):
-    source = path.relative_to(root).as_posix()
-    try:
-        text = path.read_text(encoding="utf-8", errors="replace").lower()
-    except OSError:
-        continue
-    # Scan each source once, then resolve tokens through the address map.
-    # This avoids comparing every source file against every known function.
-    for token in re.findall(r"(?<![0-9a-f])(?:0x)?[0-9a-f]{6,16}(?![0-9a-f])", text):
-        address = token.removeprefix("0x")
-        target = address_lookup.get(address) or address_lookup.get("0x" + address)
-        if target is None:
+with (out / "strings.tsv").open("w", newline="", encoding="utf-8") as stream:
+    writer = csv.writer(stream, delimiter="\t")
+    writer.writerow(["string", "occurrence_count"])
+    for value in sorted(locations, key=str.casefold):
+        writer.writerow([value.replace("\t", " ").replace("\n", "\\n"), len(locations[value])])
+
+with (out / "string-occurrences.tsv").open("w", newline="", encoding="utf-8") as stream:
+    writer = csv.writer(stream, delimiter="\t")
+    writer.writerow(["string", "file", "line"])
+    for value in sorted(locations, key=str.casefold):
+        for rel, line_no in sorted(locations[value]):
+            writer.writerow([value.replace("\t", " ").replace("\n", "\\n"), rel, line_no])
+
+# Build direct-call edges from Ghidra's emitted C identifiers. A target is
+# accepted only when its known function symbol appears in call-expression form.
+# This deliberately excludes bare address mentions and indirect function pointers.
+name_to_function = {}
+function_by_path = {rel: (address, name, kind) for address, (name, rel, kind) in functions.items()}
+for address, (name, rel, kind) in functions.items():
+    if kind == "C" and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
+        name_to_function[name] = (address, name, rel)
+
+# Match candidate C call expressions once per line, then resolve names by dictionary lookup.
+# This scales with source size instead of compiling a huge alternation of all symbols.
+call_pattern = re.compile(r"(?<![A-Za-z0-9_])([A-Za-z_][A-Za-z0-9_]*)\s*\(")
+call_edges = set()
+if call_pattern:
+    for path in root.rglob("function_*.c"):
+        source_rel = path.relative_to(root).as_posix()
+        source_info = function_by_path.get(source_rel)
+        if source_info is None:
             continue
-        target_name, target_file = target
-        if source != target_file:
-            xref_rows.add((source, address, target_name, target_file))
+        source_address, source_name, _ = source_info
+        try:
+            lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            continue
+        for line_no, line in enumerate(lines, 1):
+            for match in call_pattern.finditer(line):
+                target = name_to_function.get(match.group(1))
+                if target is None:
+                    continue
+                target_address, target_name, target_file = target
+                if target_address == source_address:
+                    continue
+                call_edges.add((source_address, source_name, source_rel,
+                                target_address, target_name, target_file,
+                                line_no, match.start() + 1))
 
-with (out / "references.tsv").open("w", newline="", encoding="utf-8") as f:
-    w = csv.writer(f, delimiter="\t")
-    w.writerow(["source_file", "referenced_address", "target_name", "target_file", "note"])
-    for row in sorted(xref_rows):
-        w.writerow([*row, "address mention; verify before treating as a call"])
+with (out / "references.tsv").open("w", newline="", encoding="utf-8") as stream:
+    writer = csv.writer(stream, delimiter="\t")
+    writer.writerow(["source_address", "source_name", "source_file",
+                     "target_address", "target_name", "target_file",
+                     "line", "column", "kind"])
+    for edge in sorted(call_edges):
+        writer.writerow([*edge, "direct_call"])
 
 (out / "README.txt").write_text(
     "SEARCH INDEX\n\n"
-    "functions.tsv: address, Ghidra function name, output format, and file.\n"
-    "strings.tsv: printable string literals found in decompiled C, with file and line.\n"
-    "references.tsv: heuristic address mentions that may indicate relationships.\n\n"
-    "References are candidate cross-references, not guaranteed call edges. "
-    "String extraction is limited to strings present in decompiled C output.\n",
+    "functions.tsv: function address, Ghidra name, output format, and file.\n"
+    "strings.tsv: unique printable string literals and occurrence counts.\n"
+    "string-occurrences.tsv: every retained string's source file and line.\n"
+    "references.tsv: direct calls between known Ghidra C function symbols, "
+    "with source line and column. These are direct-call edges, not indirect calls.\n\n"
+    "String filtering removes control/binary-corrupted literals, replacement "
+    "characters, punctuation-only values, and trivial repeated-character values. "
+    "Strings not emitted in Ghidra C are outside this index.\n"
+    "Indirect calls, unresolved pointers, and calls omitted by decompilation "
+    "cannot be represented as confirmed edges here.\n",
     encoding="utf-8",
 )
-print(f"Indexed {len(rows)} functions, {len(string_rows)} string occurrences, and {len(xref_rows)} candidate references.")
+print(f"Indexed {len(rows)} functions, {len(locations)} unique strings "
+      f"({len(string_occurrences)} occurrences), and {len(call_edges)} direct calls.")
