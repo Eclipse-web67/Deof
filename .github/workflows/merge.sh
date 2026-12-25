@@ -78,8 +78,9 @@ cat > "$O/START-HERE-GUIDE.txt" <<TXT
 
 12-search-index/
   functions.tsv: searchable function names, addresses, formats, and file paths.
-  strings.tsv: string literals found in decompiled C, with source locations.
-  references.tsv: candidate address cross-references; verify before treating as call edges.
+  strings.tsv: unique filtered printable strings and occurrence counts.
+  string-occurrences.tsv: each retained string with source file and line.
+  references.tsv: direct calls between known Ghidra C function symbols, with source locations.
 
 04-headers/
   Objective-C headers, when supported by ipsw.
