@@ -101,17 +101,17 @@ jobs:
           python3 - "$tmp/encoded.txt" <<'PY'
           import base64, sys
           with open(sys.argv[1], "w") as stream:
-              stream.write("aGVsbG8gd29ybGQ=\\n")
-              stream.write("736563726574\\n")
-              stream.write("%68%65%6c%6c%6f\\n")
-              stream.write(base64.b64encode("j֛jǔD".encode()).decode() + "\\n")
-              stream.write("%2A%70%70%73FlyerLib\\n")
+              stream.write("aGVsbG8gd29ybGQ=\n")
+              stream.write("736563726574\n")
+              stream.write("%68%65%6c%6c%6f\n")
+              stream.write(base64.b64encode("j֛jǔD".encode()).decode() + "\n")
+              stream.write("%2A%70%70%73FlyerLib\n")
           PY
           python3 .github/workflows/decode-strings.py "$tmp/encoded.txt" "$tmp/decoded.tsv"
           python3 - "$tmp/decoded.tsv" <<'PY'
           import csv, sys
           with open(sys.argv[1], newline="") as stream:
-              rows = list(csv.DictReader(stream, delimiter="\\t"))
+              rows = list(csv.DictReader(stream, delimiter="\t"))
           values = {(row["method"], row["decoded_candidate"]) for row in rows}
           assert ("base64", "hello world") in values, values
           assert ("hex", "secret") in values, values
