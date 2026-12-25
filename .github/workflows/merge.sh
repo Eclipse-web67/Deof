@@ -99,6 +99,9 @@ cat > "$O/START-HERE-GUIDE.txt" <<TXT
 
 02-strings-all.txt / 03-strings-interesting.txt
   Extracted printable strings and likely URL/configuration references.
+03-decoded-string-candidates.tsv
+  Printable Base64, hex, and URL-percent decoded candidates. These are not
+  confirmed runtime-decrypted values.
 
 06-storyboards.txt / 07-localization.txt
   UI and localization text extracted from the app bundle.
