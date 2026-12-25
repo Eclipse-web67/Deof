@@ -64,7 +64,13 @@ install_ghidra() {
 }
 
 install_python() {
-  python3 -m venv "$W/.venv"
+  if [[ ! -x "$W/.venv/bin/python" ]]; then
+    python3 -m venv "$W/.venv"
+  fi
+  if "$W/.venv/bin/python" -c 'import lief, capstone, angr, claripy' >/dev/null 2>&1; then
+    echo "Reusing cached Python analysis environment."
+    return
+  fi
   "$W/.venv/bin/python" -m pip install --upgrade pip
   "$W/.venv/bin/python" -m pip install lief capstone angr claripy
 }
