@@ -154,10 +154,19 @@ def main():
                                 continue
                         # Single-byte XOR is reported only when the decoded text has
                         # strong semantic indicators; arbitrary printable noise is omitted.
+                        # Fast prefilter: test each XOR key on a small, evenly sampled
+                        # slice. Only fully decode keys whose sample is overwhelmingly
+                        # printable; this avoids 255 full-section passes in the common case.
+                        sample = data[::16][:4096]
                         identity_table = bytes(range(256))
                         for key in range(1, 256):
                             translation = bytes(value ^ key for value in range(256))
-                            decoded = data.translate(bytes.maketrans(identity_table, translation))
+                            table = bytes.maketrans(identity_table, translation)
+                            sampled = sample.translate(table)
+                            printable_ratio = sum(32 <= byte <= 126 for byte in sampled) / max(1, len(sampled))
+                            if printable_ratio < 0.82:
+                                continue
+                            decoded = data.translate(table)
                             for match in PRINTABLE.finditer(decoded):
                                 value = text_value(match.group())
                                 if value and useful(value):
