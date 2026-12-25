@@ -92,11 +92,9 @@ for address, (name, rel, kind) in functions.items():
     if kind == "C" and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
         name_to_function[name] = (address, name, rel)
 
-call_names = sorted(name_to_function, key=lambda item: (-len(item), item))
-call_pattern = re.compile(
-    r"(?<![A-Za-z0-9_])(" + "|".join(map(re.escape, call_names)) + r")\s*\("
-) if call_names else None
-
+# Match candidate C call expressions once per line, then resolve names by dictionary lookup.
+# This scales with source size instead of compiling a huge alternation of all symbols.
+call_pattern = re.compile(r"(?<![A-Za-z0-9_])([A-Za-z_][A-Za-z0-9_]*)\s*\(")
 call_edges = set()
 if call_pattern:
     for path in root.rglob("function_*.c"):
@@ -111,7 +109,10 @@ if call_pattern:
             continue
         for line_no, line in enumerate(lines, 1):
             for match in call_pattern.finditer(line):
-                target_address, target_name, target_file = name_to_function[match.group(1)]
+                target = name_to_function.get(match.group(1))
+                if target is None:
+                    continue
+                target_address, target_name, target_file = target
                 if target_address == source_address:
                     continue
                 call_edges.add((source_address, source_name, source_rel,
