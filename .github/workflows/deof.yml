@@ -52,30 +52,41 @@ jobs:
           tmp="$(mktemp -d)"
           mkdir -p "$tmp/functions"
           cat > "$tmp/functions/function_1000000.c" <<'EOF'
-          // entry @1000000
+          // FUN_1000000 @1000000
           const char *message = "hello searchable world";
+          const char *duplicate = "hello searchable world";
+          const char *binary = "\x01\x02\x03\x04";
           EOF
           cat > "$tmp/functions/function_1000010.c" <<'EOF'
-          // caller @1000010
-          void call_target(void) { ((void (*)(void))0x1000000)(); }
+          // FUN_1000010 @1000010
+          void caller(void) {
+            FUN_1000000();
+            ((void (*)(void))0x1000000)();
+          }
           EOF
           cat > "$tmp/functions/function_1000020.asm" <<'EOF'
-          ; fallback @1000020
+          ; FUN_1000020 @1000020
           1000020: RET
           EOF
           python3 .github/workflows/build-index.py "$tmp"
           python3 - "$tmp/12-search-index" <<'PY'
           import csv, pathlib, sys
           root = pathlib.Path(sys.argv[1])
-          with (root / "functions.tsv").open() as f:
-              functions = list(csv.DictReader(f, delimiter="\t"))
-          with (root / "strings.tsv").open() as f:
-              strings = list(csv.DictReader(f, delimiter="\t"))
-          with (root / "references.tsv").open() as f:
-              refs = list(csv.DictReader(f, delimiter="\t"))
+          def read(name):
+              with (root / name).open() as stream:
+                  return list(csv.DictReader(stream, delimiter="\t"))
+          functions = read("functions.tsv")
+          strings = read("strings.tsv")
+          occurrences = read("string-occurrences.tsv")
+          refs = read("references.tsv")
           assert len(functions) == 3, functions
-          assert any(row["string"] == "hello searchable world" for row in strings), strings
-          assert any(row["referenced_address"] == "1000000" for row in refs), refs
+          assert len(strings) == 1, strings
+          assert strings[0]["string"] == "hello searchable world", strings
+          assert strings[0]["occurrence_count"] == "2", strings
+          assert len(occurrences) == 2, occurrences
+          assert len(refs) == 1 and refs[0]["kind"] == "direct_call", refs
+          assert refs[0]["target_address"] == "1000000", refs
+          assert refs[0]["source_address"] == "1000010", refs
           PY
 
   test-ghidra-artifact-upload:
