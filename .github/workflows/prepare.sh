@@ -114,6 +114,9 @@ file "$BIN" | grep -q 'Mach-O' || { echo "ERROR: App executable is not a Mach-O 
 echo "$AN" > "$W/an.txt"
 echo "App: $AN | Binary size: $(du -h "$BIN" | cut -f1)"
 
+# Inventory all Mach-O images in the bundle and recover conservative static string candidates.
+python3 .github/workflows/deobfuscate-binaries.py "$AD" "$O/13-deobfuscation"
+
 # Preserve the app bundle, including resource forks, symlinks, and hidden entries.
 cp -a "$AD/." "$F/"
 
