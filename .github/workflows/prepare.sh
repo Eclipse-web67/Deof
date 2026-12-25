@@ -114,6 +114,42 @@ file "$BIN" | grep -q 'Mach-O' || { echo "ERROR: App executable is not a Mach-O 
 echo "$AN" > "$W/an.txt"
 echo "App: $AN | Binary size: $(du -h "$BIN" | cut -f1)"
 
+# Inventory all Mach-O images in the bundle and recover conservative static string candidates.
+python3 .github/workflows/deobfuscate-binaries.py "$AD" "$O/13-deobfuscation"
+
+# Give users a plain-language map before they open the technical files.
+cat > "$O/00-START-HERE.md" <<'GUIDE'
+# Deof — Start here
+
+Deof analyzes an iOS app bundle. Start with this file, then open the folders in order.
+
+## What the parts mean
+
+- **App executable**: the main Mach-O program launched for the app.
+- **Framework**: a reusable library bundle used by the app.
+- **.dylib**: a dynamic library loaded by the app or another library.
+- **Extension**: a separate app component (for example, a share or notification extension), often with its own executable.
+- **Mach-O**: Apple's native executable/library file format. One file may contain multiple CPU architectures.
+- **Decompilation**: turning machine instructions into approximate C-like pseudocode. It is not the original source code.
+- **Deobfuscation**: identifying and reversing transformations that hide code or data. A decoded string candidate is not proof that runtime behavior was recovered.
+
+## Output map
+
+| Folder/file | What it contains |
+|---|---|
+| 01–08 | App metadata, strings, headers, Swift/Objective-C metadata, resources |
+| 09-ghidra | Function pseudocode and Ghidra references for the primary executable |
+| 10-decompilation-diagnostics | Function coverage, failures and assembly fallbacks |
+| 11-emulated | Optional angr experiments; check analysis-status.json |
+| 12-search-index | Searchable function, string and reference tables |
+| 13-deobfuscation/mach-o-inventory.tsv | Every detected Mach-O image in the app bundle, including frameworks and extensions |
+| 13-deobfuscation/deob-string-candidates.tsv | Static Base64, hex and single-byte-XOR string candidates with file offsets and virtual addresses |
+
+## Important current limits
+
+The inventory covers all detected Mach-O images, but Ghidra pseudocode currently targets the primary app executable only. Frameworks and dylibs are listed, not yet independently decompiled. Dynamic/runtime-only decryption is not claimed. Treat heuristic candidates as leads that need verification.
+GUIDE
+
 # Preserve the app bundle, including resource forks, symlinks, and hidden entries.
 cp -a "$AD/." "$F/"
 
