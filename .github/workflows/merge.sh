@@ -43,6 +43,11 @@ COMPLETED_COUNT=$(awk -F= '/^completed=/{n+=$2} END{print n+0}' "$SUMMARY"/*-sum
 FALLBACK_COUNT=$(awk -F= '/^fallback=/{n+=$2} END{print n+0}' "$SUMMARY"/*-summary.txt)
 FAILED_COUNT=$(awk -F= '/^failed=/{n+=$2} END{print n+0}' "$SUMMARY"/*-summary.txt)
 MISSING_COUNT=$(awk -F= '/^missing=/{n+=$2} END{print n+0}' "$SUMMARY"/*-summary.txt)
+FALLBACK_DETAIL_COUNT=$(find "$SUMMARY" -maxdepth 1 -type f -name '_slice-*-fallback-functions.tsv' -print0 | xargs -0 -r cat | awk 'NF {n++} END {print n+0}')
+if [[ "$FALLBACK_DETAIL_COUNT" -ne "$FALLBACK_COUNT" ]]; then
+  echo "ERROR: Worker summaries report $FALLBACK_COUNT assembly fallbacks but only $FALLBACK_DETAIL_COUNT detail records were preserved." >&2
+  exit 1
+fi
 if [[ "$FAILED_COUNT" -eq 0 && "$MISSING_COUNT" -eq 0 && "$FALLBACK_COUNT" -eq 0 && "$COMPLETED_COUNT" -eq "$REQUESTED_COUNT" ]]; then
   DECOMPILATION_STATUS="complete"
 elif [[ "$FAILED_COUNT" -eq 0 && "$MISSING_COUNT" -eq 0 && $((COMPLETED_COUNT + FALLBACK_COUNT)) -eq "$REQUESTED_COUNT" ]]; then
@@ -56,6 +61,7 @@ fi
   printf 'requested_functions=%s\n' "$REQUESTED_COUNT"
   printf 'completed_functions=%s\n' "$COMPLETED_COUNT"
   printf 'assembly_fallback_functions=%s\n' "$FALLBACK_COUNT"
+  printf 'assembly_fallback_detail_records=%s\n' "$FALLBACK_DETAIL_COUNT"
   printf 'failed_functions=%s\n' "$FAILED_COUNT"
   printf 'missing_functions=%s\n' "$MISSING_COUNT"
 } > "$SUMMARY/overall-summary.txt"
