@@ -87,6 +87,7 @@ with (out / "string-occurrences.tsv").open("w", newline="", encoding="utf-8") as
 # accepted only when its known function symbol appears in call-expression form.
 # This deliberately excludes bare address mentions and indirect function pointers.
 name_to_function = {}
+function_by_path = {rel: (address, name, kind) for address, (name, rel, kind) in functions.items()}
 for address, (name, rel, kind) in functions.items():
     if kind == "C" and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
         name_to_function[name] = (address, name, rel)
@@ -100,11 +101,10 @@ call_edges = set()
 if call_pattern:
     for path in root.rglob("function_*.c"):
         source_rel = path.relative_to(root).as_posix()
-        source_info = next((item for item in functions.values() if item[1] == source_rel), None)
+        source_info = function_by_path.get(source_rel)
         if source_info is None:
             continue
-        source_name = source_info[0]
-        source_address = next((addr for addr, item in functions.items() if item[1] == source_rel), "")
+        source_address, source_name, _ = source_info
         try:
             lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
         except OSError:
