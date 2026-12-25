@@ -119,6 +119,34 @@ if call_pattern:
                                 target_address, target_name, target_file,
                                 line_no, match.start() + 1))
 
+# Ghidra's reference manager can resolve call targets not visible as named C calls.
+ghidra_edges = set()
+for path in root.rglob("_ghidra-call-references.tsv"):
+    try:
+        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+            fields = line.split("\\t")
+            if len(fields) != 6:
+                continue
+            source_address, source_name, target_address, target_name, instruction, ref_type = fields
+            source_address = source_address.lower().removeprefix("0x")
+            target_address = target_address.lower().removeprefix("0x")
+            source_info = functions.get(source_address)
+            target_info = functions.get(target_address)
+            if source_info is None or target_info is None:
+                continue
+            ghidra_edges.add((source_address, source_name, source_info[1],
+                              target_address, target_name, target_info[1],
+                              instruction, ref_type))
+    except OSError:
+        continue
+
+with (out / "references-ghidra.tsv").open("w", newline="", encoding="utf-8") as stream:
+    writer = csv.writer(stream, delimiter="\\t")
+    writer.writerow(["source_address", "source_name", "source_file",
+                     "target_address", "target_name", "target_file",
+                     "instruction_address", "reference_type"])
+    writer.writerows(sorted(ghidra_edges))
+
 with (out / "references.tsv").open("w", newline="", encoding="utf-8") as stream:
     writer = csv.writer(stream, delimiter="\t")
     writer.writerow(["source_address", "source_name", "source_file",
@@ -133,7 +161,9 @@ with (out / "references.tsv").open("w", newline="", encoding="utf-8") as stream:
     "strings.tsv: unique printable string literals and occurrence counts.\n"
     "string-occurrences.tsv: every retained string's source file and line.\n"
     "references.tsv: direct calls between known Ghidra C function symbols, "
-    "with source line and column. These are direct-call edges, not indirect calls.\n\n"
+    "with source line and column.\n"
+    "references-ghidra.tsv: call references resolved by Ghidra, including "
+    "some indirect calls when analysis resolves their targets.\n\n"
     "String filtering removes control/binary-corrupted literals, replacement "
     "characters, punctuation-only values, and trivial repeated-character values. "
     "Strings not emitted in Ghidra C are outside this index.\n"
@@ -142,4 +172,5 @@ with (out / "references.tsv").open("w", newline="", encoding="utf-8") as stream:
     encoding="utf-8",
 )
 print(f"Indexed {len(rows)} functions, {len(locations)} unique strings "
-      f"({len(string_occurrences)} occurrences), and {len(call_edges)} direct calls.")
+      f"({len(string_occurrences)} occurrences), {len(call_edges)} C-level direct calls, "
+      f"and {len(ghidra_edges)} Ghidra-resolved call references.")
