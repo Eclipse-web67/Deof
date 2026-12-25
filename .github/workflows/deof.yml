@@ -68,6 +68,9 @@ jobs:
           ; FUN_1000020 @1000020
           1000020: RET
           EOF
+          cat > "$tmp/functions/_ghidra-call-references.tsv" <<'EOF'
+          1000010	FUN_1000010	1000000	FUN_1000000	1000014	CALL
+          EOF
           python3 .github/workflows/build-index.py "$tmp"
           python3 - "$tmp/12-search-index" <<'PY'
           import csv, pathlib, sys
@@ -79,6 +82,7 @@ jobs:
           strings = read("strings.tsv")
           occurrences = read("string-occurrences.tsv")
           refs = read("references.tsv")
+          ghidra_refs = read("references-ghidra.tsv")
           assert len(functions) == 3, functions
           assert len(strings) == 1, strings
           assert strings[0]["string"] == "hello searchable world", strings
@@ -87,6 +91,24 @@ jobs:
           assert len(refs) == 1 and refs[0]["kind"] == "direct_call", refs
           assert refs[0]["target_address"] == "1000000", refs
           assert refs[0]["source_address"] == "1000010", refs
+          assert len(ghidra_refs) == 1, ghidra_refs
+          assert ghidra_refs[0]["reference_type"] == "CALL", ghidra_refs
+          assert ghidra_refs[0]["target_address"] == "1000000", ghidra_refs
+          PY
+      - name: Test common encoded-string candidate extraction
+        run: |
+          tmp="$(mktemp -d)"
+          printf '%s\n' 'aGVsbG8gd29ybGQ=' '736563726574' '%68%65%6c%6c%6f' > "$tmp/encoded.txt"
+          python3 .github/workflows/decode-strings.py "$tmp/encoded.txt" "$tmp/decoded.tsv"
+          python3 - "$tmp/decoded.tsv" <<'PY'
+          import csv, sys
+          with open(sys.argv[1], newline="") as stream:
+              rows = list(csv.DictReader(stream, delimiter="\t"))
+          values = {(row["method"], row["decoded_candidate"]) for row in rows}
+          assert ("base64", "hello world") in values, values
+          assert ("hex", "secret") in values, values
+          assert ("url-percent", "hello") in values, values
+          assert all(row["verification"] == "candidate_only_not_runtime_verified" for row in rows)
           PY
 
   test-ghidra-artifact-upload:
@@ -142,6 +164,7 @@ jobs:
             ~/.cache/deof-tools
             ~/.cache/pip
             ~/.ghidra
+            wp/.venv
           key: deof-ghidra-12.2-${{ runner.os }}
       - name: Prepare IPA and analysis data
         run: bash .github/workflows/prepare.sh "$RELEASE_TAG" "$IPA_NAME" "$WORKERS"

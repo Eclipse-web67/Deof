@@ -64,7 +64,13 @@ install_ghidra() {
 }
 
 install_python() {
-  python3 -m venv "$W/.venv"
+  if [[ ! -x "$W/.venv/bin/python" ]]; then
+    python3 -m venv "$W/.venv"
+  fi
+  if "$W/.venv/bin/python" -c 'import lief, capstone, angr, claripy' >/dev/null 2>&1; then
+    echo "Reusing cached Python analysis environment."
+    return
+  fi
   "$W/.venv/bin/python" -m pip install --upgrade pip
   "$W/.venv/bin/python" -m pip install lief capstone angr claripy
 }
@@ -139,6 +145,7 @@ PY
 
 # Strings, storyboard/nib text, and localizations.
 strings -a -n 6 "$BIN" | sort -u > "$O/02-strings-all.txt"
+python3 .github/workflows/decode-strings.py "$O/02-strings-all.txt" "$O/03-decoded-string-candidates.tsv"
 rg -a -i 'https?://|api\.|/v[0-9]+/|token|key|secret|decrypt' "$O/02-strings-all.txt" | sort -u > "$O/03-strings-interesting.txt" || :
 find "$AD" \( -name '*.nib' -o -name '*.storyboardc' \) -print0 |
 while IFS= read -r -d '' item; do
