@@ -20,7 +20,7 @@ on:
         description: 'Parallel decompilation workers'
         type: choice
         required: true
-        default: '4'
+        default: '8'
         options: ['1', '2', '4', '8']
 
 permissions:
