@@ -14,7 +14,7 @@ sources = sorted(root.rglob("function_*.*"))
 functions = {}
 rows = []
 
-HEADER = re.compile(r"^[;/]\s*(.*?)\s+@(0x[0-9a-fA-F]+|[0-9a-fA-F]+)\s*$")
+HEADER = re.compile(r"^(?://|;)\s*(.*?)\s+@(0x[0-9a-fA-F]+|[0-9a-fA-F]+)\s*$")
 for path in sources:
     if path.suffix not in {".c", ".asm"}:
         continue
