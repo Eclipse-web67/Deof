@@ -98,12 +98,12 @@ jobs:
       - name: Test common encoded-string candidate extraction
         run: |
           tmp="$(mktemp -d)"
-          printf '%s\\n' 'aGVsbG8gd29ybGQ=' '736563726574' '%68%65%6c%6c%6f' > "$tmp/encoded.txt"
+          printf '%s\n' 'aGVsbG8gd29ybGQ=' '736563726574' '%68%65%6c%6c%6f' > "$tmp/encoded.txt"
           python3 .github/workflows/decode-strings.py "$tmp/encoded.txt" "$tmp/decoded.tsv"
           python3 - "$tmp/decoded.tsv" <<'PY'
           import csv, sys
           with open(sys.argv[1], newline="") as stream:
-              rows = list(csv.DictReader(stream, delimiter="\\t"))
+              rows = list(csv.DictReader(stream, delimiter="\t"))
           values = {(row["method"], row["decoded_candidate"]) for row in rows}
           assert ("base64", "hello world") in values, values
           assert ("hex", "secret") in values, values
