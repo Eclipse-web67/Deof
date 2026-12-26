@@ -31,7 +31,7 @@ process_binary() {
   local path="$1" arch="$2" encrypted="$3" safe="$4"
   local dest="$OUT/$safe" binary="$APP/$path" project="binary_$safe"
   local c_count asm_count status rc index_count
-  mkdir -p "$dest"
+  mkdir -p "$dest/functions"
 
   if [[ "$encrypted" == "true" ]]; then
     printf '%s\tSKIP_ENCRYPTED\t%s\t0\t0\t%s\n' "$path" "$arch" "$safe" > "$dest/manifest-row.tsv"
@@ -68,8 +68,10 @@ process_binary() {
   elif (( rc == 124 || rc == 137 )); then
     if (( c_count + asm_count > 0 || index_count > 0 )); then
       status="TIMEOUT_PARTIAL"
+    elif [[ -s "$dest/decompiler-script-started.txt" ]]; then
+      status="TIMEOUT_DECOMPILATION_NO_OUTPUT"
     else
-      status="TIMEOUT_NO_OUTPUT"
+      status="TIMEOUT_BEFORE_DECOMPILER_SCRIPT"
     fi
   elif (( c_count + asm_count > 0 || index_count > 0 )); then
     status="FAILED_PARTIAL"

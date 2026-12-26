@@ -27,6 +27,8 @@ public class DeofBinary extends GhidraScript {
     Path base = Paths.get(root);
     Path funcs = base.resolve("functions");
     Files.createDirectories(funcs);
+    // This marker is written only after Ghidra finishes auto-analysis and starts the post-script.
+    Files.write(base.resolve("decompiler-script-started.txt"), "started\n".getBytes(StandardCharsets.UTF_8));
     DecompInterface decomp = new DecompInterface();
     decomp.openProgram(currentProgram);
     int ok = 0, failed = 0, total = 0, processed = 0;
