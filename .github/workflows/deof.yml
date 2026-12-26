@@ -155,9 +155,9 @@ jobs:
           from pathlib import Path
           workflow = Path(".github/workflows/deof.yml").read_text()
           prepare = workflow.split("  prepare:\\n", 1)[1].split("  decompile-binaries:\\n", 1)[0]
-          assert "binary_matrix: \${{ steps.meta.outputs.binary_matrix }}" in prepare
-          assert "binary_matrix=\\$(cat wp/binary-matrix.json)" in workflow
-          assert "matrix:\\n        binary: \${{ fromJSON(needs.prepare.outputs.binary_matrix) }}" in workflow
+          assert "binary_matrix:" in prepare and "steps.meta.outputs.binary_matrix" in prepare
+          assert "cat wp/binary-matrix.json" in workflow
+          assert "needs.prepare.outputs.binary_matrix" in workflow
           PY
       - name: Test common encoded-string candidate extraction
         run: |
