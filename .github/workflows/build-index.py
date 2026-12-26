@@ -74,14 +74,14 @@ with (out / "strings.tsv").open("w", newline="", encoding="utf-8") as stream:
     writer = csv.writer(stream, delimiter="\t")
     writer.writerow(["string", "occurrence_count"])
     for value in sorted(locations, key=str.casefold):
-        writer.writerow([value.replace("\t", " ").replace("\n", "\\n"), len(locations[value])])
+        writer.writerow([value.replace("\t", " ").replace("\n", "\n"), len(locations[value])])
 
 with (out / "string-occurrences.tsv").open("w", newline="", encoding="utf-8") as stream:
     writer = csv.writer(stream, delimiter="\t")
     writer.writerow(["string", "file", "line"])
     for value in sorted(locations, key=str.casefold):
         for rel, line_no in sorted(locations[value]):
-            writer.writerow([value.replace("\t", " ").replace("\n", "\\n"), rel, line_no])
+            writer.writerow([value.replace("\t", " ").replace("\n", "\n"), rel, line_no])
 
 # Build direct-call edges from Ghidra's emitted C identifiers. A target is
 # accepted only when its known function symbol appears in call-expression form.
@@ -183,13 +183,13 @@ manifest = binary_root / "binary-manifest.tsv"
 binary_rows = []
 if manifest.is_file():
     with manifest.open(newline="", encoding="utf-8") as stream:
-        for binary in csv.DictReader(stream, delimiter="\\t"):
+        for binary in csv.DictReader(stream, delimiter="\t"):
             folder = binary.get("output", "")
             function_index = binary_root / folder / "functions.tsv"
             if not function_index.is_file():
                 continue
             with function_index.open(newline="", encoding="utf-8") as function_stream:
-                for function in csv.DictReader(function_stream, delimiter="\\t"):
+                for function in csv.DictReader(function_stream, delimiter="\t"):
                     binary_rows.append((
                         binary.get("path", ""),
                         function.get("address", ""),
@@ -200,15 +200,15 @@ if manifest.is_file():
                     ))
 
 with (out / "binary-functions.tsv").open("w", newline="", encoding="utf-8") as stream:
-    writer = csv.writer(stream, delimiter="\\t")
+    writer = csv.writer(stream, delimiter="\t")
     writer.writerow(["binary", "address", "name", "function_status", "file", "binary_status"])
     writer.writerows(sorted(binary_rows))
 
 with (out / "binary-index-summary.txt").open("w", encoding="utf-8") as stream:
-    stream.write(f"Embedded binary function records: {len(binary_rows)}\\n")
-    stream.write(f"Manifest present: {manifest.is_file()}\\n")
+    stream.write(f"Embedded binary function records: {len(binary_rows)}\n")
+    stream.write(f"Manifest present: {manifest.is_file()}\n")
     if manifest.is_file():
-        stream.write(f"Manifest binary records: {sum(1 for _ in csv.DictReader(manifest.open(encoding='utf-8'), delimiter=chr(9)))}\\n")
+        stream.write(f"Manifest binary records: {sum(1 for _ in csv.DictReader(manifest.open(encoding='utf-8'), delimiter=chr(9)))}\n")
 
 print(f"Indexed {len(rows)} functions, {len(locations)} unique strings "
       f"({len(string_occurrences)} occurrences), {len(call_edges)} C-level direct calls, "
