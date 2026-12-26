@@ -154,11 +154,11 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           workflow = Path(".github/workflows/deof.yml").read_text()
-          prepare_start = workflow.index("  prepare:")
-          binaries_start = workflow.index("  decompile-binaries:", prepare_start)
+          prepare_start = workflow.index("\\n  prepare:\\n")
+          binaries_start = workflow.index("\\n  decompile-binaries:\\n", prepare_start)
           prepare = workflow[prepare_start:binaries_start]
           assert "binary_matrix:" in prepare and "steps.meta.outputs.binary_matrix" in prepare
-          assert "cat wp/binary-matrix.json" in workflow
+          assert "cat wp/binary-matrix.json" in prepare
           assert "needs.prepare.outputs.binary_matrix" in workflow
           PY
       - name: Test common encoded-string candidate extraction
