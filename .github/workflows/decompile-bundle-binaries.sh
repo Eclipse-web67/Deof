@@ -10,12 +10,11 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 mkdir -p "$OUT" "$PROJECTS"
 [[ -s "$INV" ]] || { echo "Missing Mach-O inventory: $INV" >&2; exit 1; }
 [[ -x "$GHIDRA" ]] || { echo "Ghidra headless not found: $GHIDRA" >&2; exit 1; }
-printf 'path\tstatus\tarchitectures\tc_functions\tasm_fallback\toutput\n' > "$OUT/binary-manifest.tsv"
+printf 'path\tstatus\tarchitecture\tc_functions\tasm_fallback\toutput\n' > "$OUT/binary-manifest.tsv"
 declare -A seen=()
-while IFS=$'\t' read -r path arch filetype sha256 size encrypted rest; do
+while IFS=$'\t' read -r path sha size arch filetype uuid segments sections libraries rpaths encrypted; do
   [[ "$path" == "path" || -z "$path" ]] && continue
   [[ "$path" == "$PRIMARY" ]] && continue
-  [[ "$path" == "$PRIMARY/"* ]] && continue
   [[ -n "${seen[$path]:-}" ]] && continue
   seen["$path"]=1
   safe="$(printf '%s' "$path" | sha256sum | cut -c1-12)"
