@@ -76,7 +76,7 @@ def decode_line(encoded, line_number):
             add(decoded, "url-percent", line_number, encoded)
 
     # Common lightweight source/data transformations.
-    if len(encoded) >= 8 and encoded.isprintable():
+    if len(encoded) >= 8 and encoded.isprintable() and any(ch.isspace() for ch in encoded):
         add(codecs.decode(encoded, "rot_13"), "rot13", line_number, encoded)
         add(encoded[::-1], "reversed", line_number, encoded)
 
