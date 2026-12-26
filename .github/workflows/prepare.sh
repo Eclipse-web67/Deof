@@ -117,7 +117,7 @@ echo "App: $AN | Binary size: $(du -h "$BIN" | cut -f1)"
 # Inventory all Mach-O images in the bundle and recover conservative static string candidates.
 python3 .github/workflows/deobfuscate-binaries.py "$AD" "$O/13-deobfuscation"
 
-# Independently decompile embedded frameworks, dylibs, and extension executables.\nbash .github/workflows/decompile-bundle-binaries.sh "$AD" "$AN" "$O/14-binary-decompilation" "$W/ghidra-binaries"\n\n# Give users a plain-language map before they open the technical files.
+# Give users a plain-language map before they open the technical files.
 cat > "$O/00-START-HERE.md" <<'GUIDE'
 # Deof — Start here
 
@@ -143,7 +143,9 @@ Deof analyzes an iOS app bundle. Start with this file, then open the folders in 
 | 11-emulated | Optional angr experiments; check analysis-status.json |
 | 12-search-index | Searchable function, string and reference tables |
 | 13-deobfuscation/mach-o-inventory.tsv | Every detected Mach-O image in the app bundle, including frameworks and extensions |
-| 13-deobfuscation/deob-string-candidates.tsv | Static Base64, hex and single-byte-XOR string candidates with file offsets and virtual addresses |\n| 14-binary-decompilation/binary-manifest.tsv | Status and output location for each non-primary Mach-O binary |\n| 14-binary-decompilation/<hash>/functions | C-like pseudocode or assembly fallback for each bundled binary |
+| 13-deobfuscation/deob-string-candidates.tsv | Static Base64, hex and single-byte-XOR string candidates with file offsets and virtual addresses |
+| 14-binary-decompilation/binary-manifest.tsv | Status and output location for each non-primary Mach-O binary |
+| 14-binary-decompilation/<hash>/functions | C-like pseudocode or assembly fallback for each bundled binary |
 
 ## Important current limits
 
