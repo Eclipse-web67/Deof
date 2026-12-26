@@ -28,10 +28,10 @@ root = sys.argv[1]
 rows = []
 for path in sorted(glob.glob(os.path.join(root, "*", "manifest-row.tsv"))):
     with open(path, newline="", encoding="utf-8") as stream:
-        rows.extend(csv.reader(stream, delimiter="\\t"))
+        rows.extend(csv.reader(stream, delimiter="\t"))
 manifest = os.path.join(root, "binary-manifest.tsv")
 with open(manifest, "w", newline="", encoding="utf-8") as stream:
-    writer = csv.writer(stream, delimiter="\\t", lineterminator="\\n")
+    writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
     writer.writerow(["path", "status", "architecture", "c_functions", "asm_fallback", "output"])
     writer.writerows(rows)
 counts = {}
