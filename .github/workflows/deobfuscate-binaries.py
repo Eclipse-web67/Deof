@@ -10,6 +10,7 @@ import csv
 import hashlib
 import os
 import re
+import struct
 import sys
 from urllib.parse import unquote_to_bytes
 from pathlib import Path
@@ -60,6 +61,129 @@ def useful(value):
     return any(word in low for word in SIGNALS) or "://" in low or (
         value.startswith("{") and "}" in value
     )
+
+def cpu_type_id(value):
+    """Normalize LIEF CPU type values to the numeric Mach-O CPU_TYPE constant."""
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        pass
+    text = str(value).upper()
+    names = {
+        "ARM64": 0x0100000C, "AARCH64": 0x0100000C,
+        "ARM": 12, "X86_64": 0x01000007, "AMD64": 0x01000007,
+        "X86": 7, "I386": 7, "POWERPC64": 0x01000012, "POWERPC": 18,
+    }
+    for name, number in names.items():
+        if name in text:
+            return number
+    return None
+
+def count_uleb128_function_starts(data):
+    """Count nonzero ULEB128 deltas in an LC_FUNCTION_STARTS payload."""
+    count = 0
+    pos = 0
+    while pos < len(data):
+        value = 0
+        shift = 0
+        while pos < len(data):
+            byte = data[pos]
+            pos += 1
+            value |= (byte & 0x7F) << shift
+            if byte < 0x80:
+                break
+            shift += 7
+            if shift > 63:
+                return None
+        else:
+            return None
+        if value == 0:
+            return count
+        count += 1
+    return None
+
+def _macho_slice_function_starts(stream, base, slice_size):
+    stream.seek(base)
+    header = stream.read(32)
+    if len(header) < 28:
+        return None
+    formats = {
+        b"\xcf\xfa\xed\xfe": ("<", True),
+        b"\xfe\xed\xfa\xcf": (">", True),
+        b"\xce\xfa\xed\xfe": ("<", False),
+        b"\xfe\xed\xfa\xce": (">", False),
+    }
+    if header[:4] not in formats:
+        return None
+    endian, is_64 = formats[header[:4]]
+    header_size = 32 if is_64 else 28
+    fmt = endian + ("IiiIIIII" if is_64 else "IiiIIII")
+    values = struct.unpack_from(fmt, header, 0)
+    ncmds, sizeofcmds = values[4], values[5]
+    if header_size + sizeofcmds > slice_size:
+        return None
+    commands = stream.read(sizeofcmds)
+    pos = 0
+    for _ in range(ncmds):
+        if pos + 8 > len(commands):
+            return None
+        cmd, cmdsize = struct.unpack_from(endian + "II", commands, pos)
+        if cmdsize < 8 or pos + cmdsize > len(commands):
+            return None
+        if cmd == 0x26 and cmdsize >= 16:  # LC_FUNCTION_STARTS
+            dataoff, datasize = struct.unpack_from(endian + "II", commands, pos + 8)
+            if dataoff + datasize > slice_size:
+                return None
+            stream.seek(base + dataoff)
+            payload = stream.read(datasize)
+            if len(payload) != datasize:
+                return None
+            return count_uleb128_function_starts(payload)
+        pos += cmdsize
+    return 0
+
+def macho_function_start_counts(path):
+    """Read LC_FUNCTION_STARTS counts for thin or universal Mach-O files."""
+    counts = {}
+    try:
+        with path.open("rb") as stream:
+            prefix = stream.read(8)
+            if len(prefix) < 4:
+                return counts
+            magic_be = int.from_bytes(prefix[:4], "big")
+            fat_magics = (0xCAFEBABE, 0xCAFEBABF, 0xBEBAFECA, 0xBFBAFECA)
+            if magic_be in fat_magics:
+                endian = ">" if magic_be in (0xCAFEBABE, 0xCAFEBABF) else "<"
+                is_64 = magic_be in (0xCAFEBABF, 0xBFBAFECA)
+                if len(prefix) < 8:
+                    return counts
+                nfat = struct.unpack_from(endian + "I", prefix, 4)[0]
+                arch_size = 32 if is_64 else 20
+                for _ in range(nfat):
+                    entry = stream.read(arch_size)
+                    if len(entry) != arch_size:
+                        break
+                    if is_64:
+                        cputype, _subtype, offset, size = struct.unpack_from(endian + "iiQQ", entry)
+                    else:
+                        cputype, _subtype, offset, size = struct.unpack_from(endian + "iiII", entry)
+                    result = _macho_slice_function_starts(stream, offset, size)
+                    if result is not None:
+                        counts[cputype] = result
+            else:
+                stream.seek(0)
+                result = _macho_slice_function_starts(stream, 0, path.stat().st_size)
+                if result is not None:
+                    header = stream.read(12)
+                    for endian in ("<", ">"):
+                        magic = struct.unpack_from(endian + "I", header, 0)[0]
+                        if magic in (0xFEEDFACE, 0xFEEDFACF):
+                            counts[struct.unpack_from(endian + "i", header, 4)[0]] = result
+                            break
+    except (OSError, OverflowError, struct.error, ValueError):
+        return {}
+    return counts
+
 
 def decoded_section_candidates(data):
     """Return static decoded-string leads with section-relative offsets.
@@ -124,7 +248,7 @@ def main():
     inventory_path = args.output / "mach-o-inventory.tsv"
     candidate_path = args.output / "deob-string-candidates.tsv"
     inventory_fields = ["path", "sha256", "size", "architecture", "file_type",
-                        "uuid", "segment_count", "section_count", "linked_libraries",
+                        "uuid", "segment_count", "section_count", "function_start_count", "linked_libraries",
                         "rpaths", "encrypted"]
     candidate_fields = ["binary", "architecture", "section", "file_offset",
                         "virtual_address", "method", "key", "decoded_candidate",
@@ -146,11 +270,17 @@ def main():
                 if magic not in MACHO_MAGICS:
                     continue
                 parsed = lief.parse(str(path))
+                function_start_counts = macho_function_start_counts(path)
                 for binary in binaries(parsed):
                     header = getattr(binary, "header", None)
                     sections = list(getattr(binary, "sections", []))
                     segments = list(getattr(binary, "segments", []))
-                    arch = str(getattr(header, "cpu_type", "unknown"))
+                    arch_value = getattr(header, "cpu_type", "unknown")
+                    arch = str(arch_value)
+                    cpu_id = cpu_type_id(arch_value)
+                    function_start_count = function_start_counts.get(cpu_id)
+                    if function_start_count is None and len(function_start_counts) == 1:
+                        function_start_count = next(iter(function_start_counts.values()))
                     rel = str(path.relative_to(args.bundle))
                     uuid = str(getattr(binary, "uuid", "") or "")
                     libraries = sorted(library_name(x) for x in getattr(binary, "libraries", []))
@@ -168,6 +298,7 @@ def main():
                         "path": rel, "sha256": digest(path), "size": path.stat().st_size,
                         "architecture": arch, "file_type": str(getattr(header, "file_type", "unknown")),
                         "uuid": uuid, "segment_count": len(segments), "section_count": len(sections),
+                        "function_start_count": "" if function_start_count is None else function_start_count,
                         "linked_libraries": ";".join(libraries), "rpaths": ";".join(rpaths),
                         "encrypted": encrypted,
                     })
