@@ -48,7 +48,7 @@ assert len(list(root.glob("*/functions/*.c"))) == 2
 manifests = list(root.glob("binary-manifest-*.tsv"))
 assert len(manifests) == 1, manifests
 with manifests[0].open(newline="", encoding="utf-8") as stream:
-    merged = list(csv.DictReader(stream, delimiter="\\t"))
+    merged = list(csv.DictReader(stream, delimiter="\t"))
 assert len(merged) == 1 and merged[0]["status"] == "TIMEOUT_PARTIAL", merged
 PY
 
