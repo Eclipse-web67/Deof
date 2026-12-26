@@ -42,8 +42,11 @@ assert row["c_functions"] == "2", row
 assert row["asm_fallback"] == "0", row
 root = pathlib.Path(sys.argv[2])
 assert len(list(root.glob("*/functions/*.c"))) == 2
-with (root / "binary-manifest-" + pathlib.Path(row["output"])).open() if False else open(sys.argv[1]) as _:
-    pass
+manifests = list(root.glob("binary-manifest-*.tsv"))
+assert len(manifests) == 1, manifests
+with manifests[0].open(newline="", encoding="utf-8") as stream:
+    merged = list(csv.DictReader(stream, delimiter="\\t"))
+assert len(merged) == 1 and merged[0]["status"] == "TIMEOUT_PARTIAL", merged
 PY
 
 echo "PASS: timed-out embedded analysis preserves and reports partial C output."
