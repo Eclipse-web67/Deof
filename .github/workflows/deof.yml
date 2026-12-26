@@ -52,14 +52,14 @@ jobs:
           python3 -m py_compile .github/workflows/build-index.py .github/workflows/deobfuscate-binaries.py .github/workflows/merge-binary-manifest.py
           tmp_manifest="$(mktemp -d)"
           mkdir -p "$tmp_manifest/aaa" "$tmp_manifest/bbb"
-          printf 'Frameworks/One.framework/One\\tCOMPLETE\\tARM64\\t4\\t0\\taaa\\n' > "$tmp_manifest/aaa/manifest-row.tsv"
-          printf 'Frameworks/Two.framework/Two\\tFAILED\\tARM64\\t0\\t0\\tbbb\\n' > "$tmp_manifest/bbb/manifest-row.tsv"
+          printf 'Frameworks/One.framework/One\tCOMPLETE\tARM64\t4\t0\taaa\n' > "$tmp_manifest/aaa/manifest-row.tsv"
+          printf 'Frameworks/Two.framework/Two\tFAILED\tARM64\t0\t0\tbbb\n' > "$tmp_manifest/bbb/manifest-row.tsv"
           python3 .github/workflows/merge-binary-manifest.py "$tmp_manifest"
           python3 - "$tmp_manifest" <<'PY'
           import csv, pathlib, sys
           root = pathlib.Path(sys.argv[1])
           with (root / "binary-manifest.tsv").open(newline="") as stream:
-              rows = list(csv.DictReader(stream, delimiter="\\t"))
+              rows = list(csv.DictReader(stream, delimiter="\t"))
           assert len(rows) == 2, rows
           assert {row["status"] for row in rows} == {"COMPLETE", "FAILED"}, rows
           summary = (root / "summary.txt").read_text()
