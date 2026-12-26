@@ -8,6 +8,7 @@ import base64
 import codecs
 import csv
 import hashlib
+import json
 import os
 import re
 import struct
@@ -56,11 +57,29 @@ def library_name(value):
     # Prefer their actual install name, falling back to a sanitized string.
     return tsv_value(getattr(value, "name", value))
 
+URL_CANDIDATE = re.compile(
+    r"https?://(?:localhost|(?:[A-Za-z0-9-]+\\.)+[A-Za-z]{2,})(?::[0-9]{1,5})?(?:/[^\\s\\\"']*)?",
+    re.IGNORECASE,
+)
+SIGNAL_CANDIDATE = re.compile(
+    r"(?<![A-Za-z0-9_])(?:token|secret|decrypt|password|credential|authorization|oauth|"
+    r"api[_ -]?key|private[_ -]?key|config|roblox|bearer|cipher|encryption)(?![A-Za-z0-9_])",
+    re.IGNORECASE,
+)
+
 def useful(value):
-    low = value.lower()
-    return any(word in low for word in SIGNALS) or "://" in low or (
-        value.startswith("{") and "}" in value
-    )
+    """Keep only decoded candidates with concrete URL, security, or JSON signals."""
+    if URL_CANDIDATE.search(value) or SIGNAL_CANDIDATE.search(value):
+        return True
+    try:
+        parsed = json.loads(value)
+    except (TypeError, ValueError):
+        return False
+    return isinstance(parsed, (dict, list)) and bool(parsed)
+
+def xor_is_case_flip_only(source, decoded):
+    """Reject XOR-0x20 output that merely changes ASCII letter casing."""
+    return source != decoded and source.lower() == decoded.lower()
 
 def cpu_type_id(value):
     """Normalize LIEF CPU type values to the numeric Mach-O CPU_TYPE constant."""
@@ -337,7 +356,9 @@ def main():
                             decoded = data.translate(table)
                             for match in PRINTABLE.finditer(decoded):
                                 value = text_value(match.group())
-                                if value and useful(value):
+                                source = data[match.start():match.end()]
+                                if (value and useful(value)
+                                        and not (key == 0x20 and xor_is_case_flip_only(source, match.group()))):
                                     sources.append((match.start(), "xor-single-byte", f"0x{key:02x}", value, "heuristic"))
                         for rel_offset, method, key, value, confidence in sources:
                             identity = (rel, arch, sec_name, offset + rel_offset, method, key, value)
