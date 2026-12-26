@@ -41,6 +41,15 @@ def text_value(raw):
         return ""
     return value
 
+def tsv_value(value):
+    """Keep one inventory record on one physical TSV line."""
+    return re.sub(r"[\\t\\r\\n]+", " ", str(value)).strip()
+
+def library_name(value):
+    # LIEF library-command objects stringify to multi-line load-command dumps.
+    # Prefer their actual install name, falling back to a sanitized string.
+    return tsv_value(getattr(value, "name", value))
+
 def useful(value):
     low = value.lower()
     return any(word in low for word in SIGNALS) or "://" in low or (
@@ -100,8 +109,8 @@ def main():
                     arch = str(getattr(header, "cpu_type", "unknown"))
                     rel = str(path.relative_to(args.bundle))
                     uuid = str(getattr(binary, "uuid", "") or "")
-                    libraries = sorted(str(x) for x in getattr(binary, "libraries", []))
-                    rpaths = sorted(str(x) for x in getattr(binary, "rpaths", []))
+                    libraries = sorted(library_name(x) for x in getattr(binary, "libraries", []))
+                    rpaths = sorted(tsv_value(x) for x in getattr(binary, "rpaths", []))
                     encrypted = "unknown"
                     try:
                         encrypted = str(any(
