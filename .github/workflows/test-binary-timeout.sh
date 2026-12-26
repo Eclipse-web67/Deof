@@ -33,6 +33,8 @@ HOME="$FAKE_HOME" DEO_BINARY_TIMEOUT=1s bash .github/workflows/decompile-bundle-
 
 ROW="$(find "$OUT" -name manifest-row.tsv -print -quit)"
 [[ -n "$ROW" ]]
+echo "Captured manifest row:"
+cat "$ROW"
 python3 - "$ROW" "$OUT" <<'PY'
 import csv, pathlib, sys
 with open(sys.argv[1], newline="", encoding="utf-8") as stream:
