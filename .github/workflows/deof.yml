@@ -40,6 +40,7 @@ jobs:
         run: |
           bash -n .github/workflows/prepare.sh
           bash -n .github/workflows/slice.sh
+          bash -n .github/workflows/decompile-bundle-binaries.sh
           bash -n .github/workflows/merge.sh
       - name: Run ShellCheck
         run: |
