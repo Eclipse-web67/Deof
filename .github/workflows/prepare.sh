@@ -143,7 +143,7 @@ Deof analyzes an iOS app bundle. Start with this file, then open the folders in 
 | 09-ghidra | Function pseudocode and Ghidra references for the primary executable |
 | 10-decompilation-diagnostics | Function coverage, failures and assembly fallbacks |
 | 11-emulated | Optional angr experiments; check analysis-status.json |
-| 12-search-index | Searchable function, string and reference tables |
+| 03-decoded-string-candidates.tsv | Base64, URL-safe Base64, hex, URL-percent, ROT13, reversed-text and escaped-string candidates from extracted strings |\n| 12-search-index | Searchable function, string and reference tables, including embedded-binary function records |
 | 13-deobfuscation/mach-o-inventory.tsv | Every detected Mach-O image in the app bundle, including frameworks and extensions |
 | 13-deobfuscation/deob-string-candidates.tsv | Static Base64, hex and single-byte-XOR string candidates with file offsets and virtual addresses |
 | 14-binary-decompilation/binary-manifest.tsv | Status and output location for each non-primary Mach-O binary |
