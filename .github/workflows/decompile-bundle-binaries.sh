@@ -31,7 +31,7 @@ while IFS=$'\t' read -r path sha size arch filetype uuid segments sections libra
   fi
   echo "Decompiling bundled Mach-O: $path"
   project="binary_$safe"
-  if DEO_BINARY_OUT="$dest" "$GHIDRA" "$PROJECTS" "$project" -import "$binary" -overwrite -max-cpu 2 -analysisTimeoutPerFile 600 -scriptPath "$SCRIPT_DIR" -postScript DeofBinary.java > "$dest/ghidra.log" 2>&1; then
+  if DEO_BINARY_OUT="$dest" timeout 12m "$GHIDRA" "$PROJECTS" "$project" -import "$binary" -overwrite -max-cpu 2 -analysisTimeoutPerFile 600 -scriptPath "$SCRIPT_DIR" -postScript DeofBinary.java > "$dest/ghidra.log" 2>&1; then
     c_count="$(find "$dest/functions" -type f -name '*.c' 2>/dev/null | wc -l)"
     asm_count="$(find "$dest/functions" -type f -name '*.asm' 2>/dev/null | wc -l)"
     status="COMPLETE"
@@ -42,3 +42,17 @@ while IFS=$'\t' read -r path sha size arch filetype uuid segments sections libra
     echo "WARNING: Ghidra failed for $path; continuing. See $dest/ghidra.log" >&2
   fi
 done < "$INV"
+
+python3 - "$OUT/binary-manifest.tsv" "$OUT/summary.txt" <<'PY'
+import csv, sys
+with open(sys.argv[1], newline="", encoding="utf-8") as stream:
+    rows = list(csv.DictReader(stream, delimiter="\\t"))
+counts = {}
+for row in rows:
+    counts[row["status"]] = counts.get(row["status"], 0) + 1
+with open(sys.argv[2], "w", encoding="utf-8") as stream:
+    stream.write("Independent bundled-binary decompilation\\n")
+    for status in sorted(counts):
+        stream.write(f"{status}: {counts[status]}\\n")
+    stream.write(f"Total: {len(rows)}\\n")
+PY
