@@ -21,7 +21,7 @@ if [[ "$CFILES" -eq 0 ]]; then
 fi
 
 # Build searchable function, string, and candidate-reference indexes from the merged output.
-python3 .github/workflows/build-index.py "$O/09-ghidra"
+python3 .github/workflows/build-index.py "$O"
 # Preserve per-worker summaries, skipped-function details, and raw Ghidra logs.
 SUMMARY="$O/10-decompilation-diagnostics"
 mkdir -p "$SUMMARY"
