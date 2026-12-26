@@ -58,7 +58,7 @@ def library_name(value):
     return tsv_value(getattr(value, "name", value))
 
 URL_CANDIDATE = re.compile(
-    r"https?://(?:localhost|(?:[A-Za-z0-9-]+\\.)+[A-Za-z]{2,})(?::[0-9]{1,5})?(?:/[^\\s\\\"']*)?",
+    r"https?://(?:localhost|(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,})(?::[0-9]{1,5})?(?:/[^\s\"']*)?",
     re.IGNORECASE,
 )
 SIGNAL_CANDIDATE = re.compile(
