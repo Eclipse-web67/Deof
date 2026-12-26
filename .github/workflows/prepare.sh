@@ -117,7 +117,7 @@ echo "App: $AN | Binary size: $(du -h "$BIN" | cut -f1)"
 # Inventory all Mach-O images in the bundle and recover conservative static string candidates.
 python3 .github/workflows/deobfuscate-binaries.py "$AD" "$O/13-deobfuscation"
 
-# Give users a plain-language map before they open the technical files.
+# Independently decompile embedded frameworks, dylibs, and extension executables.\nbash .github/workflows/decompile-bundle-binaries.sh "$AD" "$AN" "$O/14-binary-decompilation" "$W/ghidra-binaries"\n\n# Give users a plain-language map before they open the technical files.
 cat > "$O/00-START-HERE.md" <<'GUIDE'
 # Deof — Start here
 
@@ -143,11 +143,11 @@ Deof analyzes an iOS app bundle. Start with this file, then open the folders in 
 | 11-emulated | Optional angr experiments; check analysis-status.json |
 | 12-search-index | Searchable function, string and reference tables |
 | 13-deobfuscation/mach-o-inventory.tsv | Every detected Mach-O image in the app bundle, including frameworks and extensions |
-| 13-deobfuscation/deob-string-candidates.tsv | Static Base64, hex and single-byte-XOR string candidates with file offsets and virtual addresses |
+| 13-deobfuscation/deob-string-candidates.tsv | Static Base64, hex and single-byte-XOR string candidates with file offsets and virtual addresses |\n| 14-binary-decompilation/binary-manifest.tsv | Status and output location for each non-primary Mach-O binary |\n| 14-binary-decompilation/<hash>/functions | C-like pseudocode or assembly fallback for each bundled binary |
 
 ## Important current limits
 
-The inventory covers all detected Mach-O images, but Ghidra pseudocode currently targets the primary app executable only. Frameworks and dylibs are listed, not yet independently decompiled. Dynamic/runtime-only decryption is not claimed. Treat heuristic candidates as leads that need verification.
+The primary app executable is decompiled in folder 09. Other detected Mach-O images are independently processed into folder 14. Check binary-manifest.tsv: encrypted images may be skipped and unsupported or malformed images may fail. Dynamic/runtime-only decryption is not claimed. Treat heuristic string candidates as leads that need verification.
 GUIDE
 
 # Preserve the app bundle, including resource forks, symlinks, and hidden entries.
