@@ -77,11 +77,21 @@ jobs:
           assert "COMPLETE: 1" in summary and "FAILED: 1" in summary and "Total: 2" in summary, summary
           PY
           python3 - <<'PY'
-          import importlib.util
+          import importlib.util, pathlib, struct, tempfile
           spec = importlib.util.spec_from_file_location("deob", ".github/workflows/deobfuscate-binaries.py")
           module = importlib.util.module_from_spec(spec)
           spec.loader.exec_module(module)
           assert module.tsv_value("first\nsecond\tthird\r") == "first second third"
+          starts = bytes([0x10, 0x20, 0x00])
+          thin = (struct.pack("<IiiIIIII", 0xFEEDFACF, 0x0100000C, 0, 6, 1, 16, 0, 0)
+                  + struct.pack("<IIII", 0x26, 16, 48, len(starts)) + starts)
+          with tempfile.TemporaryDirectory() as temp:
+              thin_path = pathlib.Path(temp) / "thin"
+              thin_path.write_bytes(thin)
+              assert module.macho_function_start_counts(thin_path) == {0x0100000C: 2}
+              fat_path = pathlib.Path(temp) / "fat"
+              fat_path.write_bytes(struct.pack(">IIiiIII", 0xCAFEBABE, 1, 0x0100000C, 0, 28, len(thin), 0) + thin)
+              assert module.macho_function_start_counts(fat_path) == {0x0100000C: 2}
           class Library:
               name = "@rpath/example.dylib"
           assert module.library_name(Library()) == "@rpath/example.dylib"
