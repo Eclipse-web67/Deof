@@ -54,10 +54,10 @@ def add_bytes(raw, method, line_number, encoded):
 
 def decode_line(encoded, line_number):
     # Standard and URL-safe Base64, including omitted padding.
-    if re.fullmatch(r"[A-Za-z0-9_+/=-]{8,}", encoded):
+    if not any(ch.isspace() for ch in encoded) and re.fullmatch(r"[A-Za-z0-9_+/=-]{8,}", encoded):
         padded = encoded + "=" * (-len(encoded) % 4)
-        for method, decoder in (("base64", base64.b64decode),
-                                ("base64-url-safe", base64.urlsafe_b64decode)):
+        decoders = [("base64-url-safe", base64.urlsafe_b64decode)] if ("_" in encoded or "-" in encoded) else [("base64", base64.b64decode)]
+        for method, decoder in decoders:
             try:
                 raw = decoder(padded)
                 add_bytes(raw, method, line_number, encoded)
@@ -76,7 +76,7 @@ def decode_line(encoded, line_number):
             add(decoded, "url-percent", line_number, encoded)
 
     # Common lightweight source/data transformations.
-    if re.fullmatch(r"[A-Za-z0-9_./:?&=%+-]{8,}", encoded):
+    if len(encoded) >= 8 and encoded.isprintable():
         add(codecs.decode(encoded, "rot_13"), "rot13", line_number, encoded)
         add(encoded[::-1], "reversed", line_number, encoded)
 
