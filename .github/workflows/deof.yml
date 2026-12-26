@@ -55,7 +55,7 @@ jobs:
           spec = importlib.util.spec_from_file_location("deob", ".github/workflows/deobfuscate-binaries.py")
           module = importlib.util.module_from_spec(spec)
           spec.loader.exec_module(module)
-          assert module.tsv_value("first\\nsecond\\tthird\\r") == "first second third"
+          assert module.tsv_value("first\nsecond\tthird\r") == "first second third"
           class Library:
               name = "@rpath/example.dylib"
           assert module.library_name(Library()) == "@rpath/example.dylib"
