@@ -42,6 +42,15 @@ jobs:
           bash -n .github/workflows/slice.sh
           bash -n .github/workflows/decompile-bundle-binaries.sh
           bash -n .github/workflows/merge.sh
+      - name: Guard embedded function output filenames
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          source = Path(".github/workflows/DeofBinary.java").read_text()
+          assert "String stem = clean(addr);" in source
+          assert 'clean(addr + "_" + f.getName())' not in source
+          assert 'index.println(addr + "\\t" + f.getName()' in source
+          PY
       - name: Run ShellCheck
         run: |
           sudo apt-get update -qq
