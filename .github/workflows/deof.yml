@@ -46,7 +46,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq shellcheck
-          shellcheck --severity=error .github/workflows/prepare.sh .github/workflows/slice.sh .github/workflows/merge.sh
+          shellcheck --severity=error .github/workflows/prepare.sh .github/workflows/slice.sh .github/workflows/decompile-bundle-binaries.sh .github/workflows/merge.sh
       - name: Validate searchable index builder
         run: |
           python3 -m py_compile .github/workflows/build-index.py .github/workflows/deobfuscate-binaries.py
