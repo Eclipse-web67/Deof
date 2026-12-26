@@ -96,7 +96,7 @@ def useful(value):
 
 def xor_source_is_plain(source, decoded):
     """Reject XOR output when the original bytes are already meaningful text."""
-    normalized = source.replace(b"\\x00", b" ")
+    normalized = source.replace(b"\x00", b" ")
     if normalized.lower() == decoded.lower():
         return True
     source_text = normalized.decode("ascii", "ignore").strip()
