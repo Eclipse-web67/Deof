@@ -159,7 +159,8 @@ def macho_function_start_counts(path):
                     return counts
                 nfat = struct.unpack_from(endian + "I", prefix, 4)[0]
                 arch_size = 32 if is_64 else 20
-                for _ in range(nfat):
+                for index in range(nfat):
+                    stream.seek(8 + index * arch_size)
                     entry = stream.read(arch_size)
                     if len(entry) != arch_size:
                         break
@@ -174,6 +175,7 @@ def macho_function_start_counts(path):
                 stream.seek(0)
                 result = _macho_slice_function_starts(stream, 0, path.stat().st_size)
                 if result is not None:
+                    stream.seek(0)
                     header = stream.read(12)
                     for endian in ("<", ">"):
                         magic = struct.unpack_from(endian + "I", header, 0)[0]
