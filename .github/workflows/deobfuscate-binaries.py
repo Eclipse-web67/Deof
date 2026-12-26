@@ -67,6 +67,23 @@ SIGNAL_CANDIDATE = re.compile(
     re.IGNORECASE,
 )
 
+JSON_KEY_CANDIDATE = re.compile(
+    r"(?<![A-Za-z0-9_])(?:url|endpoint|host|headers|request|response|version|bundleidentifier|"
+    r"appname|token|secret|auth|config|key|encryption|cipher|decrypt)(?![A-Za-z0-9_])",
+    re.IGNORECASE,
+)
+
+def json_has_signal(value):
+    if isinstance(value, dict):
+        for key, child in value.items():
+            if JSON_KEY_CANDIDATE.search(str(key)) or json_has_signal(child):
+                return True
+    elif isinstance(value, list):
+        return any(json_has_signal(child) for child in value)
+    elif isinstance(value, str):
+        return bool(URL_CANDIDATE.search(value) or SIGNAL_CANDIDATE.search(value))
+    return False
+
 def useful(value):
     """Keep only decoded candidates with concrete URL, security, or JSON signals."""
     if URL_CANDIDATE.search(value) or SIGNAL_CANDIDATE.search(value):
@@ -75,11 +92,15 @@ def useful(value):
         parsed = json.loads(value)
     except (TypeError, ValueError):
         return False
-    return isinstance(parsed, (dict, list)) and bool(parsed)
+    return isinstance(parsed, (dict, list)) and json_has_signal(parsed)
 
-def xor_is_case_flip_only(source, decoded):
-    """Reject XOR-0x20 output that merely changes ASCII letter casing."""
-    return source != decoded and source.lower() == decoded.lower()
+def xor_source_is_plain(source, decoded):
+    """Reject XOR output when the original bytes are already meaningful text."""
+    normalized = source.replace(b"\\x00", b" ")
+    if normalized.lower() == decoded.lower():
+        return True
+    source_text = normalized.decode("ascii", "ignore").strip()
+    return bool(source_text and useful(source_text))
 
 def cpu_type_id(value):
     """Normalize LIEF CPU type values to the numeric Mach-O CPU_TYPE constant."""
@@ -358,7 +379,7 @@ def main():
                                 value = text_value(match.group())
                                 source = data[match.start():match.end()]
                                 if (value and useful(value)
-                                        and not (key == 0x20 and xor_is_case_flip_only(source, match.group()))):
+                                        and not (key == 0x20 and xor_source_is_plain(source, match.group()))):
                                     sources.append((match.start(), "xor-single-byte", f"0x{key:02x}", value, "heuristic"))
                         for rel_offset, method, key, value, confidence in sources:
                             identity = (rel, arch, sec_name, offset + rel_offset, method, key, value)
