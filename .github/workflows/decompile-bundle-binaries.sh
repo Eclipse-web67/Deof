@@ -68,8 +68,10 @@ process_binary() {
   elif (( rc == 124 || rc == 137 )); then
     if (( c_count + asm_count > 0 || index_count > 0 )); then
       status="TIMEOUT_PARTIAL"
+    elif [[ -s "$dest/decompiler-script-started.txt" ]]; then
+      status="TIMEOUT_DECOMPILATION_NO_OUTPUT"
     else
-      status="TIMEOUT_NO_OUTPUT"
+      status="TIMEOUT_BEFORE_DECOMPILER_SCRIPT"
     fi
   elif (( c_count + asm_count > 0 || index_count > 0 )); then
     status="FAILED_PARTIAL"
