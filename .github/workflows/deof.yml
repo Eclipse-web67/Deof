@@ -120,9 +120,9 @@ jobs:
               stream.write("%68%65%6c%6c%6f\n")
               stream.write(base64.b64encode("j֛jǔD".encode()).decode() + "\n")
               stream.write("%2A%70%70%73FlyerLib\n")
-              stream.write("Uryyb jbeyq\\n")
-              stream.write("dlrow olleh\\n")
-              stream.write(r"\\u0068\\u0065\\u006c\\u006c\\u006f\\x20\\x77\\x6f\\x72\\x6c\\x64" + "\\n")
+              stream.write("Uryyb jbeyq\n")
+              stream.write("dlrow olleh\n")
+              stream.write(r"\u0068\\u0065\\u006c\\u006c\\u006f\x20\x77\x6f\x72\x6c\x64" + "\n")
           PY
           python3 .github/workflows/decode-strings.py "$tmp/encoded.txt" "$tmp/decoded.tsv"
           python3 - "$tmp/decoded.tsv" <<'PY'
