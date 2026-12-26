@@ -43,7 +43,7 @@ def text_value(raw):
 
 def tsv_value(value):
     """Keep one inventory record on one physical TSV line."""
-    return re.sub(r"[\\t\\r\\n]+", " ", str(value)).strip()
+    return re.sub(r"[\t\r\n]+", " ", str(value)).strip()
 
 def library_name(value):
     # LIEF library-command objects stringify to multi-line load-command dumps.
