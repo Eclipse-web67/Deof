@@ -107,6 +107,13 @@ jobs:
           ])
           methods = {row[1] for row in module.decoded_section_candidates(fixtures)}
           assert {"base64", "base64-url-safe", "url-percent", "escaped-unicode", "rot13", "reversed"} <= methods, methods
+          assert module.useful("https://api.example.com/config")
+          assert module.useful('{"apiKey":"example"}')
+          assert not module.useful("uggcf://ncv.rknzcyr.pbz/pbast")
+          assert not module.useful("ZQqF43Cdfqjw|NlqHjapi")
+          assert not module.useful("{?=DDD}16@0:8")
+          assert module.xor_is_case_flip_only(b"Roblox", b"rOBLOX")
+          assert not module.xor_is_case_flip_only(b"abc", b"abd")
           PY
           tmp="$(mktemp -d)"
           mkdir -p "$tmp/functions"
