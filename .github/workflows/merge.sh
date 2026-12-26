@@ -20,6 +20,32 @@ if [[ "$CFILES" -eq 0 ]]; then
   exit 1
 fi
 
+# Rebuild the embedded-binary manifest from per-binary matrix artifacts.
+# Each matrix job owns one unique directory, so no rows are lost to artifact collisions.
+python3 - "$O/14-binary-decompilation" <<'PY'
+import csv, glob, os, sys
+root = sys.argv[1]
+rows = []
+for path in sorted(glob.glob(os.path.join(root, "*", "manifest-row.tsv"))):
+    with open(path, newline="", encoding="utf-8") as stream:
+        rows.extend(csv.reader(stream, delimiter="\\t"))
+manifest = os.path.join(root, "binary-manifest.tsv")
+with open(manifest, "w", newline="", encoding="utf-8") as stream:
+    writer = csv.writer(stream, delimiter="\\t", lineterminator="\\n")
+    writer.writerow(["path", "status", "architecture", "c_functions", "asm_fallback", "output"])
+    writer.writerows(rows)
+counts = {}
+for row in rows:
+    if len(row) != 6:
+        raise SystemExit(f"Invalid embedded-binary manifest row: {row!r}")
+    counts[row[1]] = counts.get(row[1], 0) + 1
+with open(os.path.join(root, "summary.txt"), "w", encoding="utf-8") as stream:
+    stream.write("Independent bundled-binary decompilation\\n")
+    for status, count in sorted(counts.items()):
+        stream.write(f"{status}: {count}\\n")
+    stream.write(f"Total: {len(rows)}\\n")
+PY
+
 # Build searchable function, string, and candidate-reference indexes from the merged output.
 python3 .github/workflows/build-index.py "$O"
 # Preserve per-worker summaries, skipped-function details, and raw Ghidra logs.
