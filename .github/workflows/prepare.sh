@@ -117,8 +117,7 @@ echo "App: $AN | Binary size: $(du -h "$BIN" | cut -f1)"
 # Inventory all Mach-O images in the bundle and recover conservative static string candidates.
 python3 .github/workflows/deobfuscate-binaries.py "$AD" "$O/13-deobfuscation"
 
-# Independently decompile embedded frameworks, dylibs, and extension executables.
-bash .github/workflows/decompile-bundle-binaries.sh "$AD" "$AN" "$O/14-binary-decompilation" "$W/ghidra-binaries"
+# Embedded framework and library decompilation runs in parallel with the main workers.
 
 # Give users a plain-language map before they open the technical files.
 cat > "$O/00-START-HERE.md" <<'GUIDE'
