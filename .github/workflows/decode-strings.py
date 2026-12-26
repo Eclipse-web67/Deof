@@ -95,7 +95,7 @@ for line_number, line in enumerate(
         decode_line(encoded, line_number)
 
 with destination.open("w", newline="", encoding="utf-8") as stream:
-    writer = csv.writer(stream, delimiter="\\t")
+    writer = csv.writer(stream, delimiter="\t")
     writer.writerow(["method", "source_line", "encoded_source",
                      "decoded_candidate", "verification"])
     for method, line_number, encoded, value in sorted(
