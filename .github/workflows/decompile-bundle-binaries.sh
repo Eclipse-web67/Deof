@@ -30,7 +30,7 @@ expected=0
 process_binary() {
   local path="$1" arch="$2" encrypted="$3" safe="$4"
   local dest="$OUT/$safe" binary="$APP/$path" project="binary_$safe"
-  local c_count asm_count status rc index_count
+  local c_count asm_count status rc index_count all_functions_processed
   mkdir -p "$dest/functions"
 
   if [[ "$encrypted" == "true" ]]; then
@@ -58,6 +58,22 @@ process_binary() {
   if [[ -s "$dest/functions.tsv" ]]; then
     index_count="$(awk 'END {print (NR > 1 ? NR - 1 : 0)}' "$dest/functions.tsv")"
   fi
+  # A timeout after the final function was processed is a finalization timeout,
+  # not a partial decompilation. Read the atomic checkpoint written by Ghidra.
+  all_functions_processed=false
+  if [[ -s "$dest/progress.tsv" ]]; then
+    all_functions_processed="$(python3 - "$dest/progress.tsv" <<'PY'
+import csv, sys
+try:
+    with open(sys.argv[1], newline="", encoding="utf-8") as stream:
+        row = next(csv.DictReader(stream, delimiter="\t"))
+    processed, total = int(row["processed"]), int(row["total"])
+    print("true" if total > 0 and processed == total else "false")
+except (OSError, StopIteration, KeyError, TypeError, ValueError):
+    print("false")
+PY
+)"
+  fi
 
   if (( rc == 0 )); then
     status="COMPLETE"
@@ -66,7 +82,9 @@ process_binary() {
       status="COMPLETE_WITH_ASSEMBLY_FALLBACK"
     fi
   elif (( rc == 124 || rc == 137 )); then
-    if (( c_count + asm_count > 0 || index_count > 0 )); then
+    if [[ "$all_functions_processed" == "true" ]]; then
+      status="TIMEOUT_FINALIZATION"
+    elif (( c_count + asm_count > 0 || index_count > 0 )); then
       status="TIMEOUT_PARTIAL"
     elif [[ -s "$dest/decompiler-script-started.txt" ]]; then
       status="TIMEOUT_DECOMPILATION_NO_OUTPUT"
