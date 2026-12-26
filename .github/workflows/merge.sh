@@ -40,10 +40,10 @@ for row in rows:
         raise SystemExit(f"Invalid embedded-binary manifest row: {row!r}")
     counts[row[1]] = counts.get(row[1], 0) + 1
 with open(os.path.join(root, "summary.txt"), "w", encoding="utf-8") as stream:
-    stream.write("Independent bundled-binary decompilation\\n")
+    stream.write("Independent bundled-binary decompilation\n")
     for status, count in sorted(counts.items()):
-        stream.write(f"{status}: {count}\\n")
-    stream.write(f"Total: {len(rows)}\\n")
+        stream.write(f"{status}: {count}\n")
+    stream.write(f"Total: {len(rows)}\n")
 PY
 
 # Build searchable function, string, and candidate-reference indexes from the merged output.
