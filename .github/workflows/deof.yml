@@ -50,6 +50,16 @@ jobs:
       - name: Validate searchable index builder
         run: |
           python3 -m py_compile .github/workflows/build-index.py .github/workflows/deobfuscate-binaries.py
+          python3 - <<'PY'
+          import importlib.util
+          spec = importlib.util.spec_from_file_location("deob", ".github/workflows/deobfuscate-binaries.py")
+          module = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(module)
+          assert module.tsv_value("first\\nsecond\\tthird\\r") == "first second third"
+          class Library:
+              name = "@rpath/example.dylib"
+          assert module.library_name(Library()) == "@rpath/example.dylib"
+          PY
           tmp="$(mktemp -d)"
           mkdir -p "$tmp/functions"
           cat > "$tmp/functions/function_1000000.c" <<'EOF'
