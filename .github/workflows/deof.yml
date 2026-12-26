@@ -154,9 +154,10 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           workflow = Path(".github/workflows/deof.yml").read_text()
-          prepare_start = workflow.index("\\n  prepare:\\n")
-          binaries_start = workflow.index("\\n  decompile-binaries:\\n", prepare_start)
-          prepare = workflow[prepare_start:binaries_start]
+          lines = workflow.splitlines()
+          prepare_start = lines.index("  prepare:")
+          binaries_start = lines.index("  decompile-binaries:")
+          prepare = "\n".join(lines[prepare_start:binaries_start])
           assert "binary_matrix:" in prepare and "steps.meta.outputs.binary_matrix" in prepare
           assert "cat wp/binary-matrix.json" in prepare
           assert "needs.prepare.outputs.binary_matrix" in workflow
