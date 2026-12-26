@@ -117,6 +117,34 @@ echo "App: $AN | Binary size: $(du -h "$BIN" | cut -f1)"
 # Inventory all Mach-O images in the bundle and recover conservative static string candidates.
 python3 .github/workflows/deobfuscate-binaries.py "$AD" "$O/13-deobfuscation"
 
+# Start the expensive primary Ghidra import while independent bundle metadata is extracted.
+cat > "$W/Deof.java" <<'JAVA'
+import ghidra.app.decompiler.*;
+import ghidra.app.script.GhidraScript;
+import ghidra.program.model.listing.*;
+import java.io.*;
+import java.nio.file.*;
+public class Deof extends GhidraScript {
+ public void run() throws Exception {
+  String mode = System.getenv("DEO_MODE");
+  if ("export".equals(mode)) {
+   try (PrintWriter pw = new PrintWriter(System.getenv("DEO_FUNCS"))) {
+    for (Function f : currentProgram.getFunctionManager().getFunctions(true))
+     pw.println(f.getEntryPoint() + "\t" + f.getName());
+   }
+  }
+ }
+}
+JAVA
+mkdir -p "$W/gp"
+(
+  DEO_MODE=export DEO_FUNCS="$W/fn.txt" "$HOME/.ghidra/support/analyzeHeadless" "$W/gp" "$AN" \
+    -import "$BIN" -max-cpu 4 -analysisTimeoutPerFile 600 -scriptPath "$W" -postScript Deof.java \
+    > "$W/gh.log" 2>&1 || { tail -80 "$W/gh.log" >&2; exit 1; }
+) &
+GHIDRA_PID=$!
+
+
 # Embedded framework and library decompilation runs in parallel with the main workers.
 
 # Give users a plain-language map before they open the technical files.
@@ -269,31 +297,11 @@ for filename, values in (("08-selectors.txt", selectors), ("08-classnames.txt", 
             f.write("\n")
 PY
 
-# Ghidra import and function enumeration. Do not mask headless failures.
-cat > "$W/Deof.java" <<'JAVA'
-import ghidra.app.decompiler.*;
-import ghidra.app.script.GhidraScript;
-import ghidra.program.model.listing.*;
-import java.io.*;
-import java.nio.file.*;
-public class Deof extends GhidraScript {
- public void run() throws Exception {
-  String mode = System.getenv("DEO_MODE");
-  if ("export".equals(mode)) {
-   try (PrintWriter pw = new PrintWriter(System.getenv("DEO_FUNCS"))) {
-    for (Function f : currentProgram.getFunctionManager().getFunctions(true))
-     pw.println(f.getEntryPoint() + "\t" + f.getName());
-   }
-  }
- }
-}
-JAVA
-
-# Ghidra requires the project parent directory to exist before creating a project.
-mkdir -p "$W/gp"
-DEO_MODE=export DEO_FUNCS="$W/fn.txt" "$HOME/.ghidra/support/analyzeHeadless" "$W/gp" "$AN" \
-  -import "$BIN" -max-cpu 4 -analysisTimeoutPerFile 600 -scriptPath "$W" -postScript Deof.java \
-  > "$W/gh.log" 2>&1 || { tail -80 "$W/gh.log" >&2; exit 1; }
+# Collect the Ghidra import result, which runs in parallel with metadata/resource extraction.
+if ! wait "$GHIDRA_PID"; then
+  tail -80 "$W/gh.log" >&2
+  exit 1
+fi
 [[ -s "$W/fn.txt" ]] || { echo "ERROR: Ghidra exported no functions" >&2; tail -80 "$W/gh.log" >&2; exit 1; }
 TOTAL=$(wc -l < "$W/fn.txt")
 split -n "l/$WORKERS" -d "$W/fn.txt" "$W/slices/s-"
