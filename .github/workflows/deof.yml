@@ -59,6 +59,18 @@ jobs:
           class Library:
               name = "@rpath/example.dylib"
           assert module.library_name(Library()) == "@rpath/example.dylib"
+          import base64
+          target = b"https://api.example.com/config"
+          fixtures = b"\\0".join([
+              base64.b64encode(target),
+              base64.urlsafe_b64encode(target),
+              b"%68%74%74%70%73%3A%2F%2F%61%70%69%2E%65%78%61%6D%70%6C%65%2E%63%6F%6D",
+              b"\\\\u0068\\\\u0074\\\\u0074\\\\u0070\\\\u0073\\\\u003a\\\\u002f\\\\u002f\\\\u0061\\\\u0070\\\\u0069\\\\u002e\\\\u0065\\\\u0078\\\\u0061\\\\u006d\\\\u0070\\\\u006c\\\\u0065\\\\u002e\\\\u0063\\\\u006f\\\\u006d",
+              b"uggcf://ncv.rknzcyr.pbz/pbast",
+              b"gifnoc/moc.elpmaxe.ipa//:sptth",
+          ])
+          methods = {row[1] for row in module.decoded_section_candidates(fixtures)}
+          assert {"base64", "base64-url-safe", "url-percent", "escaped-unicode", "rot13", "reversed"} <= methods, methods
           PY
           tmp="$(mktemp -d)"
           mkdir -p "$tmp/functions"
