@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Extract readable, provenance-tracked candidates from common text encodings.
+"""Extract provenance-tracked static string candidates from common encodings.
 
-These are static decoding candidates only; this script does not execute the app
-or claim that a candidate was used at runtime.
+No candidate is treated as runtime-confirmed or as proof of recovered behavior.
 """
 import base64
 import binascii
+import codecs
 import csv
 import math
 import re
@@ -19,7 +19,6 @@ candidates = set()
 
 
 def looks_like_text(value):
-    """Reject binary-looking and high-noise decodes without requiring English."""
     if len(value) < 5 or not value.isascii():
         return False
     if any(not ch.isprintable() for ch in value):
@@ -31,8 +30,6 @@ def looks_like_text(value):
         return False
     if not (value[0].isalnum() or value[0] in "/?#"):
         return False
-    # Long random-looking outputs are usually binary that happened to decode as
-    # UTF-8. Keep common words, identifiers, URLs, and paths; drop high entropy.
     if len(value) >= 20:
         counts = Counter(value)
         entropy = -sum((n / len(value)) * math.log2(n / len(value))
@@ -42,36 +39,60 @@ def looks_like_text(value):
     return True
 
 
-def add(raw, method, line_number, encoded):
+def add(value, method, line_number, encoded):
+    value = value.strip()
+    if looks_like_text(value):
+        candidates.add((method, line_number, encoded, value))
+
+
+def add_bytes(raw, method, line_number, encoded):
     try:
-        value = raw.decode("utf-8").strip()
+        add(raw.decode("utf-8"), method, line_number, encoded)
     except UnicodeDecodeError:
         return
-    if not looks_like_text(value):
-        return
-    candidates.add((method, line_number, encoded, value))
+
+
+def decode_line(encoded, line_number):
+    # Standard and URL-safe Base64, including omitted padding.
+    if not any(ch.isspace() for ch in encoded) and re.fullmatch(r"[A-Za-z0-9_+/=-]{8,}", encoded):
+        padded = encoded + "=" * (-len(encoded) % 4)
+        decoders = [("base64-url-safe", base64.urlsafe_b64decode)] if ("_" in encoded or "-" in encoded) else [("base64", base64.b64decode)]
+        for method, decoder in decoders:
+            try:
+                raw = decoder(padded)
+                add_bytes(raw, method, line_number, encoded)
+            except (binascii.Error, ValueError):
+                pass
+
+    if re.fullmatch(r"(?:[0-9a-fA-F]{2}){4,}", encoded):
+        try:
+            add_bytes(bytes.fromhex(encoded), "hex", line_number, encoded)
+        except ValueError:
+            pass
+
+    if re.search(r"%[0-9a-fA-F]{2}", encoded):
+        decoded = unquote(encoded)
+        if decoded != encoded:
+            add(decoded, "url-percent", line_number, encoded)
+
+    # Common lightweight source/data transformations.
+    if len(encoded) >= 8 and encoded.isprintable() and any(ch.isspace() for ch in encoded):
+        add(codecs.decode(encoded, "rot_13"), "rot13", line_number, encoded)
+        add(encoded[::-1], "reversed", line_number, encoded)
+
+    if "\\u" in encoded or "\\x" in encoded:
+        try:
+            decoded = codecs.decode(encoded, "unicode_escape")
+            add(decoded, "unicode-escape", line_number, encoded)
+        except (UnicodeDecodeError, UnicodeEncodeError, ValueError):
+            pass
 
 
 for line_number, line in enumerate(
         source.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
     encoded = line.strip()
-    if not encoded:
-        continue
-    if re.fullmatch(r"[A-Za-z0-9+/]{8,}={0,2}", encoded):
-        try:
-            add(base64.b64decode(encoded + "=" * (-len(encoded) % 4), validate=True),
-                "base64", line_number, encoded)
-        except (binascii.Error, ValueError):
-            pass
-    if re.fullmatch(r"(?:[0-9a-fA-F]{2}){4,}", encoded):
-        try:
-            add(bytes.fromhex(encoded), "hex", line_number, encoded)
-        except ValueError:
-            pass
-    if re.search(r"%[0-9a-fA-F]{2}", encoded):
-        decoded = unquote(encoded)
-        if decoded != encoded:
-            add(decoded.encode("utf-8"), "url-percent", line_number, encoded)
+    if encoded:
+        decode_line(encoded, line_number)
 
 with destination.open("w", newline="", encoding="utf-8") as stream:
     writer = csv.writer(stream, delimiter="\t")
