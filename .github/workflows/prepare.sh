@@ -12,7 +12,7 @@ O="$W/out"
 F="$W/full"
 C="$HOME/.cache/deof-tools"
 T0=$(date +%s)
-mkdir -p "$W"/{unpacked,headers,slices,sel,assets,frameworks,plist,entitlements} "$O" "$F" "$C"
+mkdir -p "$W"/{unpacked,headers,slices,sel,entitlements} "$O" "$F" "$C"
 
 command -v gh >/dev/null || { echo "ERROR: GitHub CLI (gh) is unavailable on this runner" >&2; exit 1; }
 command -v curl >/dev/null || { echo "ERROR: curl is unavailable" >&2; exit 1; }
@@ -160,7 +160,6 @@ cp -a "$AD/." "$F/"
 
 # App metadata and linked frameworks.
 ls -la "$AD/Frameworks" > "$O/01-frameworks.txt" 2>/dev/null || : 
-if [[ -d "$AD/Frameworks" ]]; then cp -a "$AD/Frameworks" "$W/frameworks/"; fi
 python3 - "$AD/Info.plist" "$O/01-info.txt" <<'PY'
 import plistlib, pprint, sys
 with open(sys.argv[1], "rb") as f:
@@ -168,8 +167,6 @@ with open(sys.argv[1], "rb") as f:
 with open(sys.argv[2], "w") as f:
     pprint.pprint(value, stream=f, sort_dicts=True)
 PY
-cp "$AD/Info.plist" "$W/plist/"
-find "$AD" -maxdepth 1 -type f \( -name '*.car' -o -name '*.png' -o -name '*.jpg' -o -name '*.ttf' -o -name '*.otf' -o -name '*.mp3' -o -name '*.mp4' -o -name '*.wav' -o -name '*.json' \) -exec cp --update=none {} "$W/assets/" \;
 
 # Best-effort embedded entitlement extraction.
 python3 - "$BIN" "$O/01-entitlements.xml" <<'PY'
