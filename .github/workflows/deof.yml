@@ -261,7 +261,7 @@ jobs:
           primary = open("wp/an.txt", encoding="utf-8").read().strip()
           items, seen = [], set()
           with open("wp/out/13-deobfuscation/mach-o-inventory.tsv", newline="", encoding="utf-8") as stream:
-              for row in csv.DictReader(stream, delimiter="\\t"):
+              for row in csv.DictReader(stream, delimiter="\t"):
                   path = row.get("path", "")
                   if not path or path == primary or path in seen:
                       continue
