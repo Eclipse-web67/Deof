@@ -42,6 +42,8 @@ jobs:
           bash -n .github/workflows/slice.sh
           bash -n .github/workflows/decompile-bundle-binaries.sh
           bash -n .github/workflows/merge.sh
+          bash -n .github/workflows/test-binary-timeout.sh
+          bash .github/workflows/test-binary-timeout.sh
       - name: Guard embedded function output filenames
         run: |
           python3 - <<'PY'
