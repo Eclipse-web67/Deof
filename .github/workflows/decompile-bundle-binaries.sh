@@ -31,7 +31,7 @@ process_binary() {
   local path="$1" arch="$2" encrypted="$3" safe="$4"
   local dest="$OUT/$safe" binary="$APP/$path" project="binary_$safe"
   local c_count asm_count status rc index_count
-  mkdir -p "$dest"
+  mkdir -p "$dest/functions"
 
   if [[ "$encrypted" == "true" ]]; then
     printf '%s\tSKIP_ENCRYPTED\t%s\t0\t0\t%s\n' "$path" "$arch" "$safe" > "$dest/manifest-row.tsv"
