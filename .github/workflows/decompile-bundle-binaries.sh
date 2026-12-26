@@ -134,4 +134,3 @@ with open(summary, "w", encoding="utf-8") as stream:
         stream.write(f"{status}: {counts[status]}\n")
     stream.write(f"Total: {len(rows)}\n")
 PY
-}
