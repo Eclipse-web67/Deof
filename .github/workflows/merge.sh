@@ -20,6 +20,9 @@ if [[ "$CFILES" -eq 0 ]]; then
   exit 1
 fi
 
+# Rebuild the embedded-binary manifest from isolated per-binary matrix artifacts.
+python3 .github/workflows/merge-binary-manifest.py "$O/14-binary-decompilation"
+
 # Build searchable function, string, and candidate-reference indexes from the merged output.
 python3 .github/workflows/build-index.py "$O"
 # Preserve per-worker summaries, skipped-function details, and raw Ghidra logs.

@@ -49,7 +49,22 @@ jobs:
           shellcheck --severity=error .github/workflows/prepare.sh .github/workflows/slice.sh .github/workflows/decompile-bundle-binaries.sh .github/workflows/merge.sh
       - name: Validate searchable index builder
         run: |
-          python3 -m py_compile .github/workflows/build-index.py .github/workflows/deobfuscate-binaries.py
+          python3 -m py_compile .github/workflows/build-index.py .github/workflows/deobfuscate-binaries.py .github/workflows/merge-binary-manifest.py
+          tmp_manifest="$(mktemp -d)"
+          mkdir -p "$tmp_manifest/aaa" "$tmp_manifest/bbb"
+          printf 'Frameworks/One.framework/One\tCOMPLETE\tARM64\t4\t0\taaa\n' > "$tmp_manifest/aaa/manifest-row.tsv"
+          printf 'Frameworks/Two.framework/Two\tFAILED\tARM64\t0\t0\tbbb\n' > "$tmp_manifest/bbb/manifest-row.tsv"
+          python3 .github/workflows/merge-binary-manifest.py "$tmp_manifest"
+          python3 - "$tmp_manifest" <<'PY'
+          import csv, pathlib, sys
+          root = pathlib.Path(sys.argv[1])
+          with (root / "binary-manifest.tsv").open(newline="") as stream:
+              rows = list(csv.DictReader(stream, delimiter="\t"))
+          assert len(rows) == 2, rows
+          assert {row["status"] for row in rows} == {"COMPLETE", "FAILED"}, rows
+          summary = (root / "summary.txt").read_text()
+          assert "COMPLETE: 1" in summary and "FAILED: 1" in summary and "Total: 2" in summary, summary
+          PY
           python3 - <<'PY'
           import importlib.util
           spec = importlib.util.spec_from_file_location("deob", ".github/workflows/deobfuscate-binaries.py")
@@ -239,18 +254,6 @@ jobs:
           path: wp/full
           retention-days: 3
           if-no-files-found: error
-      - name: Package Ghidra for artifact upload
-        run: |
-          test -x "$HOME/.ghidra/support/analyzeHeadless"
-          tar -czf wp/ghidra-tools.tar.gz -C "$HOME" .ghidra
-          tar -tzf wp/ghidra-tools.tar.gz > wp/ghidra-tools.contents.txt
-          grep -Fxq .ghidra/support/analyzeHeadless wp/ghidra-tools.contents.txt
-      - uses: actions/upload-artifact@v7
-        with:
-          name: TEMP-Ghidra-Tools
-          path: wp/ghidra-tools.tar.gz
-          retention-days: 1
-          if-no-files-found: error
       - uses: actions/upload-artifact@v7
         with:
           name: TEMP-Ghidra-Database
@@ -268,6 +271,22 @@ jobs:
         run: |
           echo "an=$(cat wp/an.txt)" >> "$GITHUB_OUTPUT"
           echo "matrix=$(python3 -c 'import json,sys; print(json.dumps(list(range(int(sys.argv[1])))))' "$WORKERS")" >> "$GITHUB_OUTPUT"
+          python3 - <<'PY' > wp/binary-matrix.json
+          import csv, hashlib, json
+          primary = open("wp/an.txt", encoding="utf-8").read().strip()
+          items, seen = [], set()
+          with open("wp/out/13-deobfuscation/mach-o-inventory.tsv", newline="", encoding="utf-8") as stream:
+              for row in csv.DictReader(stream, delimiter="\t"):
+                  path = row.get("path", "")
+                  if not path or path == primary or path in seen:
+                      continue
+                  seen.add(path)
+                  items.append({"path": path, "id": hashlib.sha256(path.encode()).hexdigest()[:12]})
+          if not items:
+              items = [{"path": "__NO_BINARY__", "id": "none"}]
+          print(json.dumps(items, separators=(",", ":")))
+          PY
+          echo "binary_matrix=$(cat wp/binary-matrix.json)" >> "$GITHUB_OUTPUT"
         env:
           WORKERS: ${{ inputs.workers }}
 
@@ -275,8 +294,16 @@ jobs:
     needs: prepare
     runs-on: ubuntu-24.04
     timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        binary: ${{ fromJSON(needs.prepare.outputs.binary_matrix) }}
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: ~/.ghidra
+          key: deof-ghidra-12.2-${{ runner.os }}
       - uses: actions/download-artifact@v8
         with:
           name: 1-Prepared-Data
@@ -285,21 +312,15 @@ jobs:
         with:
           name: 1-Full-App-Bundle
           path: wp/full
-      - uses: actions/download-artifact@v8
-        with:
-          name: TEMP-Ghidra-Tools
-          path: ghidra-artifact
-      - name: Restore Ghidra
-        run: |
-          tar -xzf ghidra-artifact/ghidra-tools.tar.gz -C "$HOME"
-          test -x "$HOME/.ghidra/support/analyzeHeadless"
-      - name: Decompile embedded frameworks and libraries
-        run: bash .github/workflows/decompile-bundle-binaries.sh "$PWD/wp/full" "$APP_NAME" "$PWD/wp/out/14-binary-decompilation" "$PWD/wp/ghidra-binaries"
+      - name: Decompile one embedded Mach-O image
+        run: bash .github/workflows/decompile-bundle-binaries.sh "$PWD/wp/full" "$APP_NAME" "$PWD/wp/out/14-binary-decompilation" "$PWD/wp/ghidra-binaries" "$DEO_BINARY_PATH"
         env:
           APP_NAME: ${{ needs.prepare.outputs.an }}
+          DEO_BINARY_PATH: ${{ matrix.binary.path }}
+          DEO_MAX_CPU: "2"
       - uses: actions/upload-artifact@v7
         with:
-          name: TEMP-Binary-Decompilation
+          name: TEMP-Binary-Decompilation-${{ matrix.binary.id }}
           path: wp/out/14-binary-decompilation
           retention-days: 1
           if-no-files-found: error
@@ -318,15 +339,6 @@ jobs:
         with:
           path: ~/.ghidra
           key: deof-ghidra-12.2-${{ runner.os }}
-      - uses: actions/download-artifact@v8
-        with:
-          name: TEMP-Ghidra-Tools
-          path: ghidra-artifact
-      - name: Install transferred Ghidra
-        run: |
-          test -s ghidra-artifact/ghidra-tools.tar.gz
-          tar -xzf ghidra-artifact/ghidra-tools.tar.gz -C "$HOME"
-          test -x "$HOME/.ghidra/support/analyzeHeadless"
       - uses: actions/download-artifact@v8
         with:
           name: TEMP-Ghidra-Database
@@ -368,8 +380,9 @@ jobs:
           merge-multiple: true
       - uses: actions/download-artifact@v8
         with:
-          name: TEMP-Binary-Decompilation
+          pattern: TEMP-Binary-Decompilation-*
           path: wf/out/14-binary-decompilation
+          merge-multiple: true
       - name: Install ZIP utility
         run: sudo apt-get update -qq && sudo apt-get install -y -qq zip
       - name: Build final analysis archive

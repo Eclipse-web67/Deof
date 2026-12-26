@@ -12,7 +12,7 @@ O="$W/out"
 F="$W/full"
 C="$HOME/.cache/deof-tools"
 T0=$(date +%s)
-mkdir -p "$W"/{unpacked,headers,slices,sel,assets,frameworks,plist,entitlements} "$O" "$F" "$C"
+mkdir -p "$W"/{unpacked,headers,slices,sel,entitlements} "$O" "$F" "$C"
 
 command -v gh >/dev/null || { echo "ERROR: GitHub CLI (gh) is unavailable on this runner" >&2; exit 1; }
 command -v curl >/dev/null || { echo "ERROR: curl is unavailable" >&2; exit 1; }
@@ -117,6 +117,34 @@ echo "App: $AN | Binary size: $(du -h "$BIN" | cut -f1)"
 # Inventory all Mach-O images in the bundle and recover conservative static string candidates.
 python3 .github/workflows/deobfuscate-binaries.py "$AD" "$O/13-deobfuscation"
 
+# Start the expensive primary Ghidra import while independent bundle metadata is extracted.
+cat > "$W/Deof.java" <<'JAVA'
+import ghidra.app.decompiler.*;
+import ghidra.app.script.GhidraScript;
+import ghidra.program.model.listing.*;
+import java.io.*;
+import java.nio.file.*;
+public class Deof extends GhidraScript {
+ public void run() throws Exception {
+  String mode = System.getenv("DEO_MODE");
+  if ("export".equals(mode)) {
+   try (PrintWriter pw = new PrintWriter(System.getenv("DEO_FUNCS"))) {
+    for (Function f : currentProgram.getFunctionManager().getFunctions(true))
+     pw.println(f.getEntryPoint() + "\t" + f.getName());
+   }
+  }
+ }
+}
+JAVA
+mkdir -p "$W/gp"
+(
+  DEO_MODE=export DEO_FUNCS="$W/fn.txt" "$HOME/.ghidra/support/analyzeHeadless" "$W/gp" "$AN" \
+    -import "$BIN" -max-cpu 4 -analysisTimeoutPerFile 600 -scriptPath "$W" -postScript Deof.java \
+    > "$W/gh.log" 2>&1 || { tail -80 "$W/gh.log" >&2; exit 1; }
+) &
+GHIDRA_PID=$!
+
+
 # Embedded framework and library decompilation runs in parallel with the main workers.
 
 # Give users a plain-language map before they open the technical files.
@@ -160,7 +188,6 @@ cp -a "$AD/." "$F/"
 
 # App metadata and linked frameworks.
 ls -la "$AD/Frameworks" > "$O/01-frameworks.txt" 2>/dev/null || : 
-if [[ -d "$AD/Frameworks" ]]; then cp -a "$AD/Frameworks" "$W/frameworks/"; fi
 python3 - "$AD/Info.plist" "$O/01-info.txt" <<'PY'
 import plistlib, pprint, sys
 with open(sys.argv[1], "rb") as f:
@@ -168,8 +195,6 @@ with open(sys.argv[1], "rb") as f:
 with open(sys.argv[2], "w") as f:
     pprint.pprint(value, stream=f, sort_dicts=True)
 PY
-cp "$AD/Info.plist" "$W/plist/"
-find "$AD" -maxdepth 1 -type f \( -name '*.car' -o -name '*.png' -o -name '*.jpg' -o -name '*.ttf' -o -name '*.otf' -o -name '*.mp3' -o -name '*.mp4' -o -name '*.wav' -o -name '*.json' \) -exec cp --update=none {} "$W/assets/" \;
 
 # Best-effort embedded entitlement extraction.
 python3 - "$BIN" "$O/01-entitlements.xml" <<'PY'
@@ -272,31 +297,11 @@ for filename, values in (("08-selectors.txt", selectors), ("08-classnames.txt", 
             f.write("\n")
 PY
 
-# Ghidra import and function enumeration. Do not mask headless failures.
-cat > "$W/Deof.java" <<'JAVA'
-import ghidra.app.decompiler.*;
-import ghidra.app.script.GhidraScript;
-import ghidra.program.model.listing.*;
-import java.io.*;
-import java.nio.file.*;
-public class Deof extends GhidraScript {
- public void run() throws Exception {
-  String mode = System.getenv("DEO_MODE");
-  if ("export".equals(mode)) {
-   try (PrintWriter pw = new PrintWriter(System.getenv("DEO_FUNCS"))) {
-    for (Function f : currentProgram.getFunctionManager().getFunctions(true))
-     pw.println(f.getEntryPoint() + "\t" + f.getName());
-   }
-  }
- }
-}
-JAVA
-
-# Ghidra requires the project parent directory to exist before creating a project.
-mkdir -p "$W/gp"
-DEO_MODE=export DEO_FUNCS="$W/fn.txt" "$HOME/.ghidra/support/analyzeHeadless" "$W/gp" "$AN" \
-  -import "$BIN" -max-cpu 4 -analysisTimeoutPerFile 600 -scriptPath "$W" -postScript Deof.java \
-  > "$W/gh.log" 2>&1 || { tail -80 "$W/gh.log" >&2; exit 1; }
+# Collect the Ghidra import result, which runs in parallel with metadata/resource extraction.
+if ! wait "$GHIDRA_PID"; then
+  tail -80 "$W/gh.log" >&2
+  exit 1
+fi
 [[ -s "$W/fn.txt" ]] || { echo "ERROR: Ghidra exported no functions" >&2; tail -80 "$W/gh.log" >&2; exit 1; }
 TOTAL=$(wc -l < "$W/fn.txt")
 split -n "l/$WORKERS" -d "$W/fn.txt" "$W/slices/s-"
