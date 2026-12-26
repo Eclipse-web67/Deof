@@ -230,6 +230,39 @@ jobs:
         env:
           WORKERS: ${{ inputs.workers }}
 
+  decompile-binaries:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: 1-Prepared-Data
+          path: wp/out
+      - uses: actions/download-artifact@v8
+        with:
+          name: 1-Full-App-Bundle
+          path: wp/full
+      - uses: actions/download-artifact@v8
+        with:
+          name: TEMP-Ghidra-Tools
+          path: ghidra-artifact
+      - name: Restore Ghidra
+        run: |
+          tar -xzf ghidra-artifact/ghidra-tools.tar.gz -C "$HOME"
+          test -x "$HOME/.ghidra/support/analyzeHeadless"
+      - name: Decompile embedded frameworks and libraries
+        run: bash .github/workflows/decompile-bundle-binaries.sh "$PWD/wp/full" "$APP_NAME" "$PWD/wp/out/14-binary-decompilation" "$PWD/wp/ghidra-binaries"
+        env:
+          APP_NAME: ${{ needs.prepare.outputs.an }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: TEMP-Binary-Decompilation
+          path: wp/out/14-binary-decompilation
+          retention-days: 1
+          if-no-files-found: error
+
   decompile:
     needs: prepare
     runs-on: ubuntu-24.04
@@ -274,7 +307,7 @@ jobs:
           if-no-files-found: error
 
   merge:
-    needs: [prepare, decompile]
+    needs: [prepare, decompile, decompile-binaries]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -292,6 +325,10 @@ jobs:
           pattern: TEMP-Decompiled-Part-*
           path: wf/d
           merge-multiple: true
+      - uses: actions/download-artifact@v8
+        with:
+          name: TEMP-Binary-Decompilation
+          path: wf/out/14-binary-decompilation
       - name: Install ZIP utility
         run: sudo apt-get update -qq && sudo apt-get install -y -qq zip
       - name: Build final analysis archive
