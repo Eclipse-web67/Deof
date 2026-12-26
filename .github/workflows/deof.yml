@@ -115,7 +115,7 @@ jobs:
           assert not module.useful("ZQqF43Cdfqjw|NlqHjapi")
           assert not module.useful("{?=DDD}16@0:8")
           assert module.xor_source_is_plain(b"Authorization", b"aUTHORIZATION")
-          assert module.xor_source_is_plain(b"logo\\x00external\\x00auth", b"LOGO EXTERNAL AUTH")
+          assert module.xor_source_is_plain(b"logo\x00external\x00auth", b"LOGO EXTERNAL AUTH")
           assert not module.xor_source_is_plain(b"uggcf://ncv.rknzcyr.pbz", b"https://api.example.com")
           PY
           tmp="$(mktemp -d)"
