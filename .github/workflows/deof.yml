@@ -239,18 +239,6 @@ jobs:
           path: wp/full
           retention-days: 3
           if-no-files-found: error
-      - name: Package Ghidra for artifact upload
-        run: |
-          test -x "$HOME/.ghidra/support/analyzeHeadless"
-          tar -czf wp/ghidra-tools.tar.gz -C "$HOME" .ghidra
-          tar -tzf wp/ghidra-tools.tar.gz > wp/ghidra-tools.contents.txt
-          grep -Fxq .ghidra/support/analyzeHeadless wp/ghidra-tools.contents.txt
-      - uses: actions/upload-artifact@v7
-        with:
-          name: TEMP-Ghidra-Tools
-          path: wp/ghidra-tools.tar.gz
-          retention-days: 1
-          if-no-files-found: error
       - uses: actions/upload-artifact@v7
         with:
           name: TEMP-Ghidra-Database
@@ -277,6 +265,10 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: ~/.ghidra
+          key: deof-ghidra-12.2-${{ runner.os }}
       - uses: actions/download-artifact@v8
         with:
           name: 1-Prepared-Data
@@ -285,14 +277,6 @@ jobs:
         with:
           name: 1-Full-App-Bundle
           path: wp/full
-      - uses: actions/download-artifact@v8
-        with:
-          name: TEMP-Ghidra-Tools
-          path: ghidra-artifact
-      - name: Restore Ghidra
-        run: |
-          tar -xzf ghidra-artifact/ghidra-tools.tar.gz -C "$HOME"
-          test -x "$HOME/.ghidra/support/analyzeHeadless"
       - name: Decompile embedded frameworks and libraries
         run: bash .github/workflows/decompile-bundle-binaries.sh "$PWD/wp/full" "$APP_NAME" "$PWD/wp/out/14-binary-decompilation" "$PWD/wp/ghidra-binaries"
         env:
@@ -318,15 +302,6 @@ jobs:
         with:
           path: ~/.ghidra
           key: deof-ghidra-12.2-${{ runner.os }}
-      - uses: actions/download-artifact@v8
-        with:
-          name: TEMP-Ghidra-Tools
-          path: ghidra-artifact
-      - name: Install transferred Ghidra
-        run: |
-          test -s ghidra-artifact/ghidra-tools.tar.gz
-          tar -xzf ghidra-artifact/ghidra-tools.tar.gz -C "$HOME"
-          test -x "$HOME/.ghidra/support/analyzeHeadless"
       - uses: actions/download-artifact@v8
         with:
           name: TEMP-Ghidra-Database
