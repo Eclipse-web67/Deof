@@ -38,7 +38,8 @@ cat "$ROW"
 python3 - "$ROW" "$OUT" <<'PY'
 import csv, pathlib, sys
 with open(sys.argv[1], newline="", encoding="utf-8") as stream:
-    row = next(csv.DictReader(stream, delimiter="\t"))
+    values = next(csv.reader(stream, delimiter="\t"))
+row = dict(zip(("path", "status", "architecture", "c_functions", "asm_fallback", "output"), values))
 assert row["status"] == "TIMEOUT_PARTIAL", row
 assert row["c_functions"] == "2", row
 assert row["asm_fallback"] == "0", row
