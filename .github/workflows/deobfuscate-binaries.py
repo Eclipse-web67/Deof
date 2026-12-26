@@ -5,11 +5,13 @@ This is conservative static analysis: candidates are not claimed to be runtime-d
 """
 import argparse
 import base64
+import codecs
 import csv
 import hashlib
 import os
 import re
 import sys
+from urllib.parse import unquote_to_bytes
 from pathlib import Path
 
 MACHO_MAGICS = {
@@ -21,6 +23,9 @@ MACHO_MAGICS = {
 PRINTABLE = re.compile(rb"[ -~]{8,}")
 B64 = re.compile(rb"(?<![A-Za-z0-9+/])[A-Za-z0-9+/]{16,}={0,2}(?![A-Za-z0-9+/])")
 HEX = re.compile(rb"(?<![0-9A-Fa-f])[0-9A-Fa-f]{16,}(?![0-9A-Fa-f])")
+URL_B64 = re.compile(rb"(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{16,}={0,2}(?![A-Za-z0-9_-])")
+PERCENT = re.compile(rb"(?:%[0-9A-Fa-f]{2}){6,}")
+ESCAPED = re.compile(rb"(?:\\x[0-9A-Fa-f]{2}){6,}|(?:\\u[0-9A-Fa-f]{4}){6,}")
 SIGNALS = ("http", "https", "://", "json", "token", "key", "secret", "decrypt",
            "config", "api", "roblox", "script", "function", "user", "auth")
 
@@ -55,6 +60,45 @@ def useful(value):
     return any(word in low for word in SIGNALS) or "://" in low or (
         value.startswith("{") and "}" in value
     )
+
+def decoded_section_candidates(data):
+    """Return static decoded-string leads with section-relative offsets.
+
+    These are deliberately labelled candidates: static transforms do not prove
+    that the application executes the same decoding at runtime.
+    """
+    found = []
+    patterns = (
+        (B64, "base64", lambda token: base64.b64decode(token, validate=True)),
+        (URL_B64, "base64-url-safe",
+         lambda token: base64.b64decode(token, altchars=b"-_", validate=True)),
+        (HEX, "hex", lambda token: bytes.fromhex(token.decode("ascii"))),
+        (PERCENT, "url-percent", unquote_to_bytes),
+        (ESCAPED, "escaped-unicode",
+         lambda token: token.decode("ascii").encode("utf-8").decode("unicode_escape").encode("utf-8")),
+    )
+    for pattern, method, decoder in patterns:
+        for match in pattern.finditer(data):
+            try:
+                value = text_value(decoder(match.group()))
+            except (ValueError, UnicodeError, base64.binascii.Error):
+                continue
+            if value and useful(value):
+                found.append((match.start(), method, "", value, "candidate"))
+    for match in PRINTABLE.finditer(data):
+        raw = match.group()
+        try:
+            original = raw.decode("ascii")
+        except UnicodeDecodeError:
+            continue
+        for method, decoded in (
+            ("rot13", codecs.decode(original, "rot_13")),
+            ("reversed", original[::-1]),
+        ):
+            value = text_value(decoded.encode("utf-8"))
+            if value and useful(value):
+                found.append((match.start(), method, "", value, "heuristic"))
+    return found
 
 def binaries(parsed):
     if parsed is None:
@@ -142,25 +186,7 @@ def main():
                             continue
                         offset = int(getattr(section, "offset", 0))
                         va = int(getattr(section, "virtual_address", 0))
-                        sources = []
-                        for match in B64.finditer(data):
-                            token = match.group()
-                            try:
-                                decoded = base64.b64decode(token, validate=True)
-                                value = text_value(decoded)
-                                if value and useful(value):
-                                    sources.append((match.start(), "base64", "", value, "high"))
-                            except Exception:
-                                continue
-                        for match in HEX.finditer(data):
-                            token = match.group()
-                            try:
-                                decoded = bytes.fromhex(token.decode("ascii"))
-                                value = text_value(decoded)
-                                if value and useful(value):
-                                    sources.append((match.start(), "hex", "", value, "high"))
-                            except Exception:
-                                continue
+                        sources = decoded_section_candidates(data)
                         # Single-byte XOR is reported only when the decoded text has
                         # strong semantic indicators; arbitrary printable noise is omitted.
                         # Fast prefilter: test each XOR key on a small, evenly sampled
