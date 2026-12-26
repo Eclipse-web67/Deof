@@ -87,6 +87,8 @@ cat > "$O/START-HERE-GUIDE.txt" <<TXT
   strings.tsv: unique filtered printable strings and occurrence counts.
   string-occurrences.tsv: each retained string with source file and line.
   references.tsv: direct calls between known Ghidra C function symbols, with source locations.
+  binary-functions.tsv: functions independently decompiled from embedded frameworks, libraries, and extensions.
+  binary-index-summary.txt: count of indexed embedded-binary function records.
 
 04-headers/
   Objective-C headers, when supported by ipsw.
