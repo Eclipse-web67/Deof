@@ -171,6 +171,42 @@ with (out / "references.tsv").open("w", newline="", encoding="utf-8") as stream:
     "cannot be represented as confirmed edges here.\n",
     encoding="utf-8",
 )
+
+# Index independently decompiled embedded Mach-O binaries. Keep this separate
+# from the primary executable index because virtual addresses can overlap
+# between different Mach-O images.
+binary_root = root / "14-binary-decompilation"
+manifest = binary_root / "binary-manifest.tsv"
+binary_rows = []
+if manifest.is_file():
+    with manifest.open(newline="", encoding="utf-8") as stream:
+        for binary in csv.DictReader(stream, delimiter="\\t"):
+            folder = binary.get("output", "")
+            function_index = binary_root / folder / "functions.tsv"
+            if not function_index.is_file():
+                continue
+            with function_index.open(newline="", encoding="utf-8") as function_stream:
+                for function in csv.DictReader(function_stream, delimiter="\\t"):
+                    binary_rows.append((
+                        binary.get("path", ""),
+                        function.get("address", ""),
+                        function.get("name", ""),
+                        function.get("status", ""),
+                        function.get("file", ""),
+                        binary.get("status", ""),
+                    ))
+
+with (out / "binary-functions.tsv").open("w", newline="", encoding="utf-8") as stream:
+    writer = csv.writer(stream, delimiter="\\t")
+    writer.writerow(["binary", "address", "name", "function_status", "file", "binary_status"])
+    writer.writerows(sorted(binary_rows))
+
+with (out / "binary-index-summary.txt").open("w", encoding="utf-8") as stream:
+    stream.write(f"Embedded binary function records: {len(binary_rows)}\\n")
+    stream.write(f"Manifest present: {manifest.is_file()}\\n")
+    if manifest.is_file():
+        stream.write(f"Manifest binary records: {sum(1 for _ in csv.DictReader(manifest.open(encoding='utf-8'), delimiter=chr(9)))}\\n")
+
 print(f"Indexed {len(rows)} functions, {len(locations)} unique strings "
       f"({len(string_occurrences)} occurrences), {len(call_edges)} C-level direct calls, "
       f"and {len(ghidra_edges)} Ghidra-resolved call references.")
