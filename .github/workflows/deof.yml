@@ -85,6 +85,15 @@ jobs:
           cat > "$tmp/functions/_slice-1-ghidra-call-references.tsv" <<'EOF'
           1000010	FUN_1000010	1000020	FUN_1000020	1000018	CALL
           EOF
+          mkdir -p "$tmp/14-binary-decompilation/abc/functions"
+          cat > "$tmp/14-binary-decompilation/binary-manifest.tsv" <<'EOF'
+          path	status	architecture	c_functions	asm_fallback	output
+          Frameworks/Test.framework/Test	COMPLETE	ARM64	1	0	abc
+          EOF
+          cat > "$tmp/14-binary-decompilation/abc/functions.tsv" <<'EOF'
+          address	name	file	status
+          2000000	FUN_2000000	functions/2000000.c	C
+          EOF
           python3 .github/workflows/build-index.py "$tmp"
           python3 - "$tmp/12-search-index" <<'PY'
           import csv, pathlib, sys
@@ -108,6 +117,10 @@ jobs:
           assert len(ghidra_refs) == 2, ghidra_refs
           assert {row["target_address"] for row in ghidra_refs} == {"1000000", "1000020"}, ghidra_refs
           assert all(row["reference_type"] == "CALL" for row in ghidra_refs), ghidra_refs
+          binary_functions = read("binary-functions.tsv")
+          assert len(binary_functions) == 1, binary_functions
+          assert binary_functions[0]["binary"] == "Frameworks/Test.framework/Test", binary_functions
+          assert binary_functions[0]["address"] == "2000000", binary_functions
           PY
       - name: Test common encoded-string candidate extraction
         run: |
