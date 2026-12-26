@@ -149,6 +149,19 @@ jobs:
           assert binary_functions[0]["binary"] == "Frameworks/Test.framework/Test", binary_functions
           assert binary_functions[0]["address"] == "2000000", binary_functions
           PY
+      - name: Verify embedded-binary matrix output is wired
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          workflow = Path(".github/workflows/deof.yml").read_text()
+          lines = workflow.splitlines()
+          prepare_start = lines.index("  prepare:")
+          binaries_start = lines.index("  decompile-binaries:")
+          prepare = "\n".join(lines[prepare_start:binaries_start])
+          assert "binary_matrix:" in prepare and "steps.meta.outputs.binary_matrix" in prepare
+          assert "cat wp/binary-matrix.json" in prepare
+          assert "needs.prepare.outputs.binary_matrix" in workflow
+          PY
       - name: Test common encoded-string candidate extraction
         run: |
           tmp="$(mktemp -d)"
@@ -225,6 +238,7 @@ jobs:
     outputs:
       an: ${{ steps.meta.outputs.an }}
       matrix: ${{ steps.meta.outputs.matrix }}
+      binary_matrix: ${{ steps.meta.outputs.binary_matrix }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/cache@v6
