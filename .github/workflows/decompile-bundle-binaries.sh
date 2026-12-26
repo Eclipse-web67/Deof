@@ -13,6 +13,7 @@ mkdir -p "$OUT" "$PROJECTS"
 printf 'path\tstatus\tarchitecture\tc_functions\tasm_fallback\toutput\n' > "$OUT/binary-manifest.tsv"
 declare -A seen=()
 active=0
+expected=0
 process_binary() {
   local path="$1" arch="$2" encrypted="$3" safe="$4"
   local dest="$OUT/$safe" binary="$APP/$path" project="binary_$safe"
@@ -48,6 +49,7 @@ while IFS=$'\t' read -r path sha size arch filetype uuid segments sections libra
   [[ "$path" == "$PRIMARY" ]] && continue
   [[ -n "${seen[$path]:-}" ]] && continue
   seen["$path"]=1
+  expected=$((expected + 1))
   safe="$(printf '%s' "$path" | sha256sum | cut -c1-12)"
   process_binary "$path" "$arch" "$encrypted" "$safe" &
   active=$((active + 1))
@@ -63,6 +65,15 @@ done
 while IFS= read -r row; do
   [[ -n "$row" ]] && cat "$row" >> "$OUT/binary-manifest.tsv"
 done < <(find "$OUT" -mindepth 2 -maxdepth 2 -name manifest-row.tsv -type f | sort)
+
+python3 - "$OUT/binary-manifest.tsv" "$expected" <<'PY'
+import csv, sys
+with open(sys.argv[1], newline="", encoding="utf-8") as stream:
+    rows = list(csv.DictReader(stream, delimiter="\t"))
+expected = int(sys.argv[2])
+if len(rows) != expected:
+    raise SystemExit(f"Embedded binary manifest mismatch: expected {expected} rows, found {len(rows)}")
+PY
 
 python3 - "$OUT/binary-manifest.tsv" "$OUT/summary.txt" <<'PY'
 import csv, sys
