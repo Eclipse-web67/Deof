@@ -27,7 +27,9 @@ public class DeofBinary extends GhidraScript {
         if (f.isExternal()) continue;
         total++;
         String addr = f.getEntryPoint().toString();
-        String stem = clean(addr + "_" + f.getName());
+        // Address is unique per function and keeps paths below filesystem limits.
+// Keep the full symbol name in functions.tsv rather than the filename.
+        String stem = clean(addr);
         DecompileResults result = decomp.decompileFunction(f, 90, monitor);
         if (result.decompileCompleted() && result.getDecompiledFunction() != null) {
           Path out = funcs.resolve(stem + ".c");
