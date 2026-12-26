@@ -6,6 +6,7 @@ OUT="${3:?output directory}"
 PROJECTS="${4:?Ghidra project directory}"
 FILTER="${5:-}"
 MAX_CPU="${DEO_MAX_CPU:-1}"
+BINARY_TIMEOUT="${DEO_BINARY_TIMEOUT:-20m}"
 INV="$(dirname "$OUT")/13-deobfuscation/mach-o-inventory.tsv"
 GHIDRA="$HOME/.ghidra/support/analyzeHeadless"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -29,7 +30,7 @@ expected=0
 process_binary() {
   local path="$1" arch="$2" encrypted="$3" safe="$4"
   local dest="$OUT/$safe" binary="$APP/$path" project="binary_$safe"
-  local c_count asm_count status
+  local c_count asm_count status rc index_count
   mkdir -p "$dest"
 
   if [[ "$encrypted" == "true" ]]; then
@@ -42,26 +43,47 @@ process_binary() {
   fi
 
   echo "Decompiling bundled Mach-O: $path"
-  if DEO_BINARY_OUT="$dest" timeout 20m "$GHIDRA" "$PROJECTS" "$project" \
+  rc=0
+  if DEO_BINARY_OUT="$dest" timeout --signal=TERM --kill-after=30s "$BINARY_TIMEOUT" "$GHIDRA" "$PROJECTS" "$project" \
       -import "$binary" -overwrite -max-cpu "$MAX_CPU" -analysisTimeoutPerFile 1200 \
       -scriptPath "$SCRIPT_DIR" -postScript DeofBinary.java > "$dest/ghidra.log" 2>&1; then
-    c_count="$(find "$dest/functions" -type f -name '*.c' 2>/dev/null | wc -l)"
-    asm_count="$(find "$dest/functions" -type f -name '*.asm' 2>/dev/null | wc -l)"
+    rc=0
+  else
+    rc=$?
+  fi
+
+  c_count="$(find "$dest/functions" -type f -name '*.c' 2>/dev/null | wc -l)"
+  asm_count="$(find "$dest/functions" -type f -name '*.asm' 2>/dev/null | wc -l)"
+  index_count=0
+  if [[ -s "$dest/functions.tsv" ]]; then
+    index_count="$(awk 'END {print (NR > 1 ? NR - 1 : 0)}' "$dest/functions.tsv")"
+  fi
+
+  if (( rc == 0 )); then
     status="COMPLETE"
     [[ -s "$dest/summary.tsv" ]] || status="NO_SUMMARY"
     if [[ "$status" == "COMPLETE" && "$asm_count" -gt 0 ]]; then
       status="COMPLETE_WITH_ASSEMBLY_FALLBACK"
     fi
-    printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$path" "$status" "$arch" "$c_count" "$asm_count" "$safe" > "$dest/manifest-row.tsv"
+  elif (( rc == 124 || rc == 137 )); then
+    if (( c_count + asm_count > 0 || index_count > 0 )); then
+      status="TIMEOUT_PARTIAL"
+    else
+      status="TIMEOUT_NO_OUTPUT"
+    fi
+  elif (( c_count + asm_count > 0 || index_count > 0 )); then
+    status="FAILED_PARTIAL"
   else
-    printf '%s\tFAILED\t%s\t0\t0\t%s\n' "$path" "$arch" "$safe" > "$dest/manifest-row.tsv"
-    echo "WARNING: Ghidra failed for $path; continuing. See $dest/ghidra.log" >&2
+    status="FAILED"
+  fi
+  printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$path" "$status" "$arch" "$c_count" "$asm_count" "$safe" > "$dest/manifest-row.tsv"
+  if (( rc != 0 )); then
+    echo "WARNING: Ghidra exited with status $rc for $path ($status); preserved $c_count C and $asm_count assembly files. See $dest/ghidra.log" >&2
   fi
   return 0
 }
 
-# Use a CSV-aware parser and emit only non-empty fields. Bash's IFS whitespace
-# splitting collapses adjacent tabs, which can otherwise shift empty columns.
+# Parse the inventory as TSV without Bash collapsing empty tab-separated fields.
 while IFS=$'\t' read -r path arch encrypted; do
   [[ -z "$path" ]] && continue
   [[ "$path" == "$PRIMARY" ]] && continue
