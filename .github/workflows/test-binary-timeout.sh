@@ -38,8 +38,8 @@ chmod +x "$FAKE_HOME/.ghidra/support/analyzeHeadless"
 run_case() {
   local label="$1" binary_path="$2" out="$ROOT/$1/out/14-binary-decompilation"
   mkdir -p "$(dirname "$out")/13-deobfuscation"
-  printf 'path\tarchitecture\tencrypted\n%s\tARM64\tfalse\n' "$binary_path" \
-    > "$(dirname "$out")/13-deobfuscation/mach-o-inventory.tsv"
+  printf 'path\tformat\tarchitecture\tfile_type\tsize\tsha256\tmetadata_status\tencrypted\n%s\tMach-O\tARM64\texecutable\t7\tfixture\tparsed\tfalse\n' "$binary_path" \
+    > "$(dirname "$out")/13-deobfuscation/binary-format-inventory.tsv"
   HOME="$FAKE_HOME" DEO_BINARY_TIMEOUT=1s bash .github/workflows/decompile-bundle-binaries.sh \
     "$APP" "Primary" "$out" "$ROOT/$label/projects" "$binary_path"
 }
