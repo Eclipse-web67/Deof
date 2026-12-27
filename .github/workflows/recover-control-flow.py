@@ -32,8 +32,15 @@ def eval_node(node):
     if isinstance(node, ast.BinOp) and type(node.op) in BINOPS:
         return BINOPS[type(node.op)](eval_node(node.left), eval_node(node.right))
     if isinstance(node, ast.BoolOp):
-        vals = [bool(eval_node(v)) for v in node.values]
-        return all(vals) if isinstance(node.op, ast.And) else any(vals)
+        if isinstance(node.op, ast.And):
+            for value in node.values:
+                if not bool(eval_node(value)):
+                    return False
+            return True
+        for value in node.values:
+            if bool(eval_node(value)):
+                return True
+        return False
     if isinstance(node, ast.Compare):
         left = eval_node(node.left)
         for op, comp in zip(node.ops, node.comparators):
