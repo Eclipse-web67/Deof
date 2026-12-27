@@ -10,7 +10,7 @@ from pathlib import Path
 root = Path(sys.argv[1])
 out = root / "12-search-index"
 out.mkdir(parents=True, exist_ok=True)
-sources = sorted(root.rglob("function_*.*"))
+primary_root = root / "09-ghidra"\nsources = sorted(primary_root.rglob("function_*.*"))
 functions = {}
 rows = []
 
@@ -41,7 +41,7 @@ with (out / "functions.tsv").open("w", newline="", encoding="utf-8") as stream:
 # Keep only genuine printable text. Occurrences are preserved separately so the
 # main strings index is unique and searchable without losing source locations.
 string_occurrences = set()
-for path in root.rglob("function_*.c"):
+for path in primary_root.rglob("function_*.c"):
     rel = path.relative_to(root).as_posix()
     try:
         lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
@@ -121,7 +121,7 @@ if call_pattern:
 
 # Ghidra's reference manager can resolve call targets not visible as named C calls.
 ghidra_edges = set()
-for path in root.rglob("*-ghidra-call-references.tsv"):
+for path in primary_root.rglob("*-ghidra-call-references.tsv"):
     try:
         for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
             fields = line.split("\t")
@@ -174,6 +174,48 @@ with (out / "references.tsv").open("w", newline="", encoding="utf-8") as stream:
     "cannot be represented as confirmed edges here.\n",
     encoding="utf-8",
 )
+
+# Index recovered C views separately. Never mix them into the raw primary
+# function/string/call indexes: each recovered stage intentionally duplicates
+# function addresses and source files, and embedded images can overlap too.
+binary_root = root / "14-binary-decompilation"
+manifest = binary_root / "binary-manifest.tsv"
+binary_labels = {}
+if manifest.is_file():
+    with manifest.open(newline="", encoding="utf-8") as stream:
+        for binary in csv.DictReader(stream, delimiter="\\t"):
+            binary_labels[binary.get("output", "")] = binary.get("path", "") or binary.get("output", "")
+
+recovered_rows = []
+stage_dirs = sorted(root.rglob("control-flow-recovery")) + sorted(root.rglob("dispatcher-recovery"))
+for stage_dir in stage_dirs:
+    if not stage_dir.is_dir():
+        continue
+    stage = stage_dir.name
+    parts = stage_dir.relative_to(root).parts
+    if "14-binary-decompilation" in parts:
+        pos = parts.index("14-binary-decompilation")
+        binary_id = parts[pos + 1] if pos + 1 < len(parts) else ""
+        binary = binary_labels.get(binary_id, binary_id)
+    else:
+        binary = "primary"
+    for path in sorted(stage_dir.rglob("function_*.c")):
+        try:
+            first = path.open(encoding="utf-8", errors="replace").readline().strip()
+        except OSError:
+            continue
+        match = HEADER.match(first)
+        if not match:
+            continue
+        name, address = match.groups()
+        address = address.lower().removeprefix("0x")
+        recovered_rows.append((binary, stage, address, name,
+                               path.relative_to(root).as_posix()))
+
+with (out / "recovered-functions.tsv").open("w", newline="", encoding="utf-8") as stream:
+    writer = csv.writer(stream, delimiter="\\t")
+    writer.writerow(["binary", "stage", "address", "name", "file"])
+    writer.writerows(sorted(recovered_rows))
 
 # Index independently decompiled embedded Mach-O binaries. Keep this separate
 # from the primary executable index because virtual addresses can overlap
