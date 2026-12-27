@@ -94,6 +94,13 @@ def constant_condition(text, constants=None):
     # symbolic-predicate pass handles only its explicitly proven patterns.
     if re.search(r"!(?!=)", text):
         return None
+    # Python binds bitwise &, ^, | more tightly than comparisons; C binds
+    # equality comparisons more tightly than those bitwise operators.
+    # Refuse mixed expressions rather than silently changing their parse tree.
+    has_bitwise = re.search(r"(?<!&)\&(?!\&)|(?<!\|)\|(?!\|)|\^", text)
+    has_comparison = re.search(r"==|!=|<=|>=|(?<!<)<(?!<)|(?<!>)>(?!>)", text)
+    if has_bitwise and has_comparison:
+        return None
     expr = text.strip().replace("&&", " and ").replace("||", " or ")
     expr = expr.replace("!=", " __NE__ ").replace("!", " not ").replace("__NE__", "!=")
     expr = re.sub(r"\btrue\b", "True", expr)
