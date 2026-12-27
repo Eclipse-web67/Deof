@@ -25,6 +25,8 @@ python3 .github/workflows/merge-binary-manifest.py "$O/14-binary-decompilation"
 
 # Produce a separate conservative control-flow-recovered view; preserve raw Ghidra C.
 python3 .github/workflows/recover-control-flow.py "$O/09-ghidra" "$O/13-deobfuscation/control-flow-recovery"
+# Recover only provably linear switch-dispatcher flattening into a separate view.
+python3 .github/workflows/recover-dispatcher.py "$O/13-deobfuscation/control-flow-recovery" "$O/13-deobfuscation/dispatcher-recovery"
 
 # Build searchable function, string, and candidate-reference indexes from the merged output.
 python3 .github/workflows/build-index.py "$O"
@@ -127,7 +129,7 @@ cat > "$O/START-HERE-GUIDE.txt" <<TXT
 13-deobfuscation/
   mach-o-inventory.tsv: every detected Mach-O image, architecture, UUID,
   linked libraries, rpaths, sections, and encryption status where available.
-  control-flow-recovery/: a separate conservative C view with literal-condition\n  branches folded; original Ghidra output remains untouched. The pass does not\n  resolve runtime-dependent predicates or prove whole-program equivalence.\n  deob-string-candidates.tsv: Base64, hex, and single-byte-XOR candidates
+  control-flow-recovery/: a separate conservative C view with literal-condition\n  branches folded; original Ghidra output remains untouched.\n  dispatcher-recovery/: a further separate view with only fully linear,\n  literal-state switch dispatchers reconstructed. Uncertain dispatchers remain.\n  deob-string-candidates.tsv: Base64, hex, and single-byte-XOR candidates
   recovered from selected constant/data sections, with binary, section,
   file offset, virtual address, method, and confidence. These are static
   candidates, not proof of runtime decryption or a complete deobfuscation.
