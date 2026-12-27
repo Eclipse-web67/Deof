@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Known-answer tests for conservative constant-branch recovery."""
 import importlib.util
+import shutil
+import subprocess
+import tempfile
 from pathlib import Path
 
 spec = importlib.util.spec_from_file_location(
@@ -67,6 +70,43 @@ for source, expected in symbolic_cases:
         assert recovered == source and count == 0, (source, recovered, count)
     else:
         assert recovered.endswith(expected) or recovered == expected, (source, recovered, count)
+
+# Compile original and recovered local-constant fixtures and compare behavior.
+compiler = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
+if compiler:
+    semantic_source = r"""
+#include <stdio.h>
+int compute_true(int input) {
+    int selector = (2 * 3) - 5;
+    if (selector) { return input + 7; } else { return input - 9; }
+}
+int compute_false(int input) {
+    int selector = (3 * 2) - 6;
+    if (selector) { return input + 11; } else { return input - 13; }
+}
+int main(void) {
+    for (int i = -2; i <= 2; ++i)
+        printf("%d,%d\\n", compute_true(i), compute_false(i));
+    return 0;
+}
+"""
+    semantic_recovered, semantic_count = module.recover(semantic_source)
+    assert semantic_count == 2, (semantic_count, semantic_recovered)
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        outputs = []
+        for label, code in (("original", semantic_source), ("recovered", semantic_recovered)):
+            source_path = root / f"{label}.c"
+            executable = root / label
+            source_path.write_text(code, encoding="utf-8")
+            subprocess.run([compiler, str(source_path), "-o", str(executable)],
+                           check=True, capture_output=True, text=True)
+            outputs.append(subprocess.run([str(executable)], check=True,
+                                          capture_output=True, text=True).stdout)
+        assert outputs[0] == outputs[1], (outputs[0], outputs[1])
+    print("CONTROL-FLOW COMPILED SEMANTIC EQUIVALENCE: 5 inputs matched")
+else:
+    print("CONTROL-FLOW COMPILED SEMANTIC EQUIVALENCE: skipped (no C compiler)")
 
 # Never interpret a function name containing "if" as a statement.
 source = "int diff(int x) { return x; }"
