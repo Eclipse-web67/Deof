@@ -33,6 +33,8 @@ local_cases = [
     ("int flag = 1; flag = 0; if (flag) { a(); } else { b(); }", None),
     ("int flag = 1; mutate(&flag); if (flag) { a(); } else { b(); }", None),
     ("{ int flag = 1; } if (flag) { a(); } else { b(); }", None),
+    ("/* int flag = 1; */ if (flag) { a(); } else { b(); }", None),
+    ('const char *s = "int flag = 1;"; if (flag) { a(); } else { b(); }', None),
     ("int flag = 1; if (flag) { flag = 0; } else { b(); }", None),
 ]
 for source, expected in local_cases:
