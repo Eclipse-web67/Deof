@@ -228,6 +228,9 @@ jobs:
           assert "binary_matrix:" in prepare and "steps.meta.outputs.binary_matrix" in prepare
           assert "cat wp/binary-matrix.json" in prepare
           assert "needs.prepare.outputs.binary_matrix" in workflow
+          assert "binary-format-inventory.tsv" in prepare
+          binary_script = Path(".github/workflows/decompile-bundle-binaries.sh").read_text()
+          assert "binary-format-inventory.tsv" in binary_script
           PY
       - name: Test common encoded-string candidate extraction
         run: |
