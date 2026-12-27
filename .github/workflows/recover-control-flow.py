@@ -59,7 +59,8 @@ def eval_node(node):
 def constant_condition(text, constants=None):
     expr = text.strip().replace("&&", " and ").replace("||", " or ")
     expr = expr.replace("!=", " __NE__ ").replace("!", " not ").replace("__NE__", "!=")
-    expr = expr.replace("true", "True").replace("false", "False")
+    expr = re.sub(r"\btrue\b", "True", expr)
+    expr = re.sub(r"\bfalse\b", "False", expr)
     try:
         tree = ast.parse(expr, mode="eval")
 
