@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Conservative, semantics-preserving constant-branch recovery for Ghidra C.
 
-Only folds braced if/else statements whose condition is a literal arithmetic /
-boolean expression. Unknown expressions and all unsupported syntax are copied
-unchanged. Original Ghidra output is never overwritten.
+Folds braced if/else statements whose condition is a literal arithmetic /
+boolean expression or depends only on proven single-assignment local integers.
+Unknown expressions and unsupported syntax are copied unchanged. Original
+Ghidra output is never overwritten.
 """
 import ast
 import operator
@@ -55,18 +56,103 @@ def eval_node(node):
     raise ValueError("non-constant expression")
 
 
-def constant_condition(text):
+def constant_condition(text, constants=None):
     expr = text.strip().replace("&&", " and ").replace("||", " or ")
     expr = expr.replace("!=", " __NE__ ").replace("!", " not ").replace("__NE__", "!=")
     expr = expr.replace("true", "True").replace("false", "False")
     try:
         tree = ast.parse(expr, mode="eval")
+
+        class SubstituteConstants(ast.NodeTransformer):
+            def visit_Name(self, node):
+                if constants and node.id in constants:
+                    return ast.copy_location(ast.Constant(value=constants[node.id]), node)
+                raise ValueError("unknown identifier")
+
+        tree = SubstituteConstants().visit(tree)
         return bool(eval_node(tree.body))
     except (SyntaxError, ValueError, TypeError, ZeroDivisionError, OverflowError):
         return None
 
 
 
+
+
+def brace_scope_at(source, end):
+    """Return enclosing brace positions while ignoring comments and literals."""
+    stack = []
+    quote = None
+    escaped = line_comment = block_comment = False
+    i = 0
+    while i < end:
+        ch = source[i]
+        nxt = source[i + 1] if i + 1 < end else ""
+        if line_comment:
+            if ch == "\n":
+                line_comment = False
+        elif block_comment:
+            if ch == "*" and nxt == "/":
+                block_comment = False
+                i += 1
+        elif quote:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == quote:
+                quote = None
+        elif ch == "/" and nxt == "/":
+            line_comment = True
+            i += 1
+        elif ch == "/" and nxt == "*":
+            block_comment = True
+            i += 1
+        elif ch in ("'", '"'):
+            quote = ch
+        elif ch == "{":
+            stack.append(i)
+        elif ch == "}" and stack:
+            stack.pop()
+        i += 1
+    return tuple(stack)
+
+
+def constants_before_if(source, if_start):
+    """Find single-assignment int locals in the same lexical block as an if."""
+    prefix = source[:if_start]
+    if_indent_match = re.search(r"(?m)^([ \t]*)if\b", source[if_start:])
+    if_indent = if_indent_match.group(1) if if_indent_match else ""
+    if_scope = brace_scope_at(source, if_start)
+    declaration = re.compile(
+        r"(?m)^([ \t]*)(?:const[ \t]+)?int[ \t]+"
+        r"([A-Za-z_]\w*)[ \t]*=[ \t]*"
+        r"(-?(?:0[xX][0-9A-Fa-f]+|[0-9]+))[ \t]*;"
+    )
+    constants = {}
+    for match in declaration.finditer(prefix):
+        indent, name, token = match.groups()
+        if indent != if_indent or brace_scope_at(source, match.start()) != if_scope:
+            continue
+        try:
+            value = int(token, 16 if token.lstrip("-").lower().startswith("0x") else 10)
+        except ValueError:
+            continue
+        if not -(2**31) <= value <= 2**31 - 1:
+            continue
+        writes = list(re.finditer(
+            rf"(?<![=!<>])\b{re.escape(name)}\s*(?:=(?!=)|\+=|-=|\*=|/=|%=|&=|\|=|\^=|<<=|>>=)",
+            source,
+        ))
+        increments = re.search(
+            rf"(?:\+\+|--)[ \t]*\b{re.escape(name)}\b|"
+            rf"\b{re.escape(name)}\b[ \t]*(?:\+\+|--)",
+            source,
+        )
+        address_taken = re.search(rf"&[ \t]*\b{re.escape(name)}\b", source)
+        if len(writes) != 1 or writes[0].start() < match.start() or increments or address_taken:
+            continue
+        constants[name] = value
+    return constants
 
 def symbolic_condition(text, source):
     """Prove a tiny set of side-effect-free symbolic tautologies/contradictions."""
@@ -217,7 +303,7 @@ def fold_once(source):
         if pend is None:
             return source, False
         condition = source[p + 1:pend]
-        decision = constant_condition(condition)
+        decision = constant_condition(condition, constants_before_if(source, start))
         if decision is None:
             decision = symbolic_condition(condition, source)
         if decision is None:
