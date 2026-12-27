@@ -24,6 +24,8 @@ cases = [
     ("if ((1 << 32) == 0) { shifted(); } else { not_proven(); }", None),
     ("if ((1 >> -1) == 0) { shifted(); } else { not_proven(); }", None),
     ("if ((-4 >> 1) == -2) { shifted(); } else { not_proven(); }", None),
+    ("if ((-2147483647 - 1) / -1) { undefined_division(); } else { not_proven(); }", None),
+    ("if ((-2147483647 - 1) % -1) { undefined_remainder(); } else { not_proven(); }", None),
     ("if (0 && unknown()) { a(); } else { b(); }", " b(); "),
     ("if (runtime_flag) { a(); } else { b(); }", None),
     ("if (x == 0) { a(); }", None),

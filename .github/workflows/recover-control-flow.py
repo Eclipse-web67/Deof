@@ -50,6 +50,10 @@ def eval_node(node):
         if type(left) is int and type(right) is int and isinstance(node.op, (ast.Div, ast.Mod)):
             if right == 0:
                 raise ZeroDivisionError("integer division by zero")
+            # C cannot represent INT_MIN / -1 in the signed result type;
+            # both division and the corresponding remainder are undefined.
+            if left == -(2**31) and right == -1:
+                raise ValueError("undefined signed division overflow")
             quotient = abs(left) // abs(right)
             if (left < 0) != (right < 0):
                 quotient = -quotient
