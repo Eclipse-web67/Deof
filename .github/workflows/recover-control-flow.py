@@ -264,17 +264,17 @@ def constants_before_if(source, if_start):
         # Writes in other functions cannot mutate this local. Nested blocks
         # remain in scope; nested shadowing is conservatively treated as a write.
         write_pattern = (
-            rf"(?<![=!<>])\\b{re.escape(name)}\\s*"
-            rf"(?:=(?!=)|\\+=|-=|\\*=|/=|%=|&=|\\|=|\\^=|<<=|>>=)"
+            rf"(?<![=!<>])\b{re.escape(name)}\s*"
+            rf"(?:=(?!=)|\+=|-=|\*=|/=|%=|&=|\|=|\^=|<<=|>>=)"
         )
         writes = matches_in_scope(code, write_pattern, if_scope)
         increment_pattern = (
-            rf"(?:\\+\\+|--)[ \\t]*\\b{re.escape(name)}\\b|"
-            rf"\\b{re.escape(name)}\\b[ \\t]*(?:\\+\\+|--)"
+            rf"(?:\+\+|--)[ \t]*\b{re.escape(name)}\b|"
+            rf"\b{re.escape(name)}\b[ \t]*(?:\+\+|--)"
         )
         increments = matches_in_scope(code, increment_pattern, if_scope)
         address_taken = matches_in_scope(
-            code, rf"&[ \\t]*\\b{re.escape(name)}\\b", if_scope
+            code, rf"&[ \t]*\b{re.escape(name)}\b", if_scope
         )
         if len(writes) != 1 or writes[0].start() < match.start() or increments or address_taken:
             continue
