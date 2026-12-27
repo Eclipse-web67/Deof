@@ -23,6 +23,9 @@ fi
 # Rebuild the embedded-binary manifest from isolated per-binary matrix artifacts.
 python3 .github/workflows/merge-binary-manifest.py "$O/14-binary-decompilation"
 
+# Produce a separate conservative control-flow-recovered view; preserve raw Ghidra C.
+python3 .github/workflows/recover-control-flow.py "$O/09-ghidra" "$O/13-deobfuscation/control-flow-recovery"
+
 # Build searchable function, string, and candidate-reference indexes from the merged output.
 python3 .github/workflows/build-index.py "$O"
 # Preserve per-worker summaries, skipped-function details, and raw Ghidra logs.
