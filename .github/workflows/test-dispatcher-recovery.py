@@ -4,6 +4,7 @@ import importlib.util
 import tempfile
 import subprocess
 import sys
+import shutil
 from pathlib import Path
 
 path = Path(".github/workflows/recover-dispatcher.py")
@@ -85,3 +86,40 @@ assert module.recover(cyclic) == (cyclic, 0)
 nested = branching.replace("if (flag) { left(); state = 1; }",
                            "if (flag) { if (other) { left(); } state = 1; }")
 assert module.recover(nested) == (nested, 0)
+
+
+# Compile and execute original/recovered branching fixtures to check behavior.
+compiler = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
+if compiler:
+    harness = """
+#include <stdio.h>
+#include <stdlib.h>
+void left(void) {}
+void right(void) {}
+int main(int argc, char **argv) {
+  int flag = argc > 1 ? atoi(argv[1]) : 0;
+  printf("%d\\n", choose(flag));
+  return 0;
+}
+"""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        original_c = root / "original.c"
+        recovered_c = root / "recovered.c"
+        original_bin = root / "original"
+        recovered_bin = root / "recovered"
+        original_c.write_text(branching + harness)
+        recovered_c.write_text(branch_out + harness)
+        for source_file, binary_file in ((original_c, original_bin),
+                                         (recovered_c, recovered_bin)):
+            compiled = subprocess.run(
+                [compiler, "-std=c11", "-O0", str(source_file), "-o", str(binary_file)],
+                capture_output=True, text=True)
+            assert compiled.returncode == 0, compiled.stderr
+        for flag in (0, 1, -1, 7):
+            original_value = subprocess.check_output([str(original_bin), str(flag)], text=True)
+            recovered_value = subprocess.check_output([str(recovered_bin), str(flag)], text=True)
+            assert original_value == recovered_value, (flag, original_value, recovered_value)
+    print("DISPATCHER SEMANTIC EQUIVALENCE: 4/4 inputs matched")
+else:
+    print("DISPATCHER SEMANTIC EQUIVALENCE: skipped (no C compiler available)")
