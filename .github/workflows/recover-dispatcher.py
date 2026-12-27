@@ -39,6 +39,42 @@ def matching(text, start, opening="{", closing="}"):
         i += 1
     return None
 
+
+def mask_noncode(text):
+    """Replace comments and literals with spaces while preserving offsets."""
+    out = list(text)
+    i, quote, escaped, line, block = 0, None, False, False, False
+    while i < len(text):
+        c = text[i]
+        n = text[i + 1] if i + 1 < len(text) else ""
+        if line:
+            if c == "\n": line = False
+            elif c != "\r": out[i] = " "
+        elif block:
+            if c == "*" and n == "/":
+                out[i] = out[i + 1] = " "
+                block = False
+                i += 1
+            elif c not in "\r\n": out[i] = " "
+        elif quote:
+            if c not in "\r\n": out[i] = " "
+            if escaped: escaped = False
+            elif c == "\\": escaped = True
+            elif c == quote: quote = None
+        elif c == "/" and n == "/":
+            out[i] = out[i + 1] = " "
+            line = True
+            i += 1
+        elif c == "/" and n == "*":
+            out[i] = out[i + 1] = " "
+            block = True
+            i += 1
+        elif c in ("'", '"'):
+            out[i] = " "
+            quote = c
+        i += 1
+    return "".join(out)
+
 def integer(value):
     return int(value, 0) if value.lower().startswith("0x") else int(value, 10)
 
@@ -53,7 +89,7 @@ def recover_loop(source, loop_match):
     switch_end = matching(body, switch_open)
     if switch_end is None or body[switch_end + 1:].strip(): return None
     state = sm.group(1)
-    before = source[max(0, loop_match.start() - 512):loop_match.start()]
+    before = mask_noncode(source[max(0, loop_match.start() - 512):loop_match.start()])
     init_re = re.compile(INIT.pattern.format(name=re.escape(state)))
     matches = list(init_re.finditer(before))
     if not matches: return None
@@ -104,7 +140,7 @@ def recover(source):
     count = 0
     while True:
         found = False
-        for match in LOOP.finditer(source):
+        for match in LOOP.finditer(mask_noncode(source)):
             updated = recover_loop(source, match)
             if updated is not None:
                 source = updated
