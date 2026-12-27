@@ -220,6 +220,27 @@ def literal_integer_value(expression):
         return None
 
 
+def matches_in_scope(code, pattern, scope):
+    """Find regex matches in a lexical block and its nested blocks."""
+    matches = list(re.finditer(pattern, code))
+    if not matches:
+        return []
+    stack = []
+    found = []
+    offset = 0
+    for match in matches:
+        while offset < match.start():
+            if code[offset] == "{":
+                stack.append(offset)
+            elif code[offset] == "}" and stack:
+                stack.pop()
+            offset += 1
+        current = tuple(stack)
+        if len(current) >= len(scope) and current[:len(scope)] == scope:
+            found.append(match)
+    return found
+
+
 def constants_before_if(source, if_start):
     """Find single-assignment int locals in the same lexical block as an if."""
     code = mask_non_code(source)
@@ -240,16 +261,21 @@ def constants_before_if(source, if_start):
         value = literal_integer_value(expression)
         if value is None:
             continue
-        writes = list(re.finditer(
-            rf"(?<![=!<>])\b{re.escape(name)}\s*(?:=(?!=)|\+=|-=|\*=|/=|%=|&=|\|=|\^=|<<=|>>=)",
-            code,
-        ))
-        increments = re.search(
-            rf"(?:\+\+|--)[ \t]*\b{re.escape(name)}\b|"
-            rf"\b{re.escape(name)}\b[ \t]*(?:\+\+|--)",
-            code,
+        # Writes in other functions cannot mutate this local. Nested blocks
+        # remain in scope; nested shadowing is conservatively treated as a write.
+        write_pattern = (
+            rf"(?<![=!<>])\\b{re.escape(name)}\\s*"
+            rf"(?:=(?!=)|\\+=|-=|\\*=|/=|%=|&=|\\|=|\\^=|<<=|>>=)"
         )
-        address_taken = re.search(rf"&[ \t]*\b{re.escape(name)}\b", code)
+        writes = matches_in_scope(code, write_pattern, if_scope)
+        increment_pattern = (
+            rf"(?:\\+\\+|--)[ \\t]*\\b{re.escape(name)}\\b|"
+            rf"\\b{re.escape(name)}\\b[ \\t]*(?:\\+\\+|--)"
+        )
+        increments = matches_in_scope(code, increment_pattern, if_scope)
+        address_taken = matches_in_scope(
+            code, rf"&[ \\t]*\\b{re.escape(name)}\\b", if_scope
+        )
         if len(writes) != 1 or writes[0].start() < match.start() or increments or address_taken:
             continue
         constants[name] = value
