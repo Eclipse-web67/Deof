@@ -127,7 +127,7 @@ cat > "$O/START-HERE-GUIDE.txt" <<TXT
 13-deobfuscation/
   mach-o-inventory.tsv: every detected Mach-O image, architecture, UUID,
   linked libraries, rpaths, sections, and encryption status where available.
-  deob-string-candidates.tsv: Base64, hex, and single-byte-XOR candidates
+  control-flow-recovery/: a separate conservative C view with literal-condition\n  branches folded; original Ghidra output remains untouched. The pass does not\n  resolve runtime-dependent predicates or prove whole-program equivalence.\n  deob-string-candidates.tsv: Base64, hex, and single-byte-XOR candidates
   recovered from selected constant/data sections, with binary, section,
   file offset, virtual address, method, and confidence. These are static
   candidates, not proof of runtime decryption or a complete deobfuscation.
