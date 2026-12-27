@@ -27,4 +27,9 @@ for source, expected in cases:
 # Never interpret a function name containing "if" as a statement.
 source = "int diff(int x) { return x; }"
 assert module.recover(source) == (source, 0)
-print(f"CONTROL-FLOW KNOWN-ANSWER TESTS: {len(cases) + 1}/{len(cases) + 1} passed")
+# Keyword-like text and braces inside comments/strings must never be rewritten.
+source = 'const char *s = "if (0) { fake(); }"; // if (1) { also_fake(); }\\n'
+assert module.recover(source) == (source, 0)
+source = '/* if (0) { fake(); } */ int f(void) { return 1; }'
+assert module.recover(source) == (source, 0)
+print(f"CONTROL-FLOW KNOWN-ANSWER TESTS: {len(cases) + 3}/{len(cases) + 3} passed")
