@@ -26,16 +26,22 @@ UNARY = {ast.Not: operator.not_, ast.USub: operator.neg, ast.UAdd: operator.pos,
          ast.Invert: operator.invert}
 
 
+def checked_signed_int(value):
+    """Reject values outside the signed 32-bit domain used by this pass."""
+    if type(value) is int and not -(2**31) <= value <= 2**31 - 1:
+        raise ValueError("signed 32-bit overflow or ambiguous integer width")
+    return value
+
+
 def eval_node(node):
     if isinstance(node, ast.Constant) and type(node.value) in (int, float, bool):
-        return node.value
+        return checked_signed_int(node.value)
     if isinstance(node, ast.UnaryOp) and type(node.op) in UNARY:
-        return UNARY[type(node.op)](eval_node(node.operand))
+        return checked_signed_int(UNARY[type(node.op)](eval_node(node.operand)))
     if isinstance(node, ast.BinOp) and type(node.op) in BINOPS:
         left, right = eval_node(node.left), eval_node(node.right)
         # C integer division truncates toward zero; Python's // floors.
-        # C remainder is defined from that truncated quotient, so its sign
-        # follows the dividend rather than Python's modulo convention.
+        # C remainder is derived from that quotient, not Python's modulo.
         if type(left) is int and type(right) is int and isinstance(node.op, (ast.Div, ast.Mod)):
             if right == 0:
                 raise ZeroDivisionError("integer division by zero")
@@ -43,9 +49,9 @@ def eval_node(node):
             if (left < 0) != (right < 0):
                 quotient = -quotient
             if isinstance(node.op, ast.Div):
-                return quotient
-            return left - quotient * right
-        return BINOPS[type(node.op)](left, right)
+                return checked_signed_int(quotient)
+            return checked_signed_int(left - quotient * right)
+        return checked_signed_int(BINOPS[type(node.op)](left, right))
     if isinstance(node, ast.BoolOp):
         if isinstance(node.op, ast.And):
             for value in node.values:
