@@ -49,7 +49,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert (root / "sample.c").read_text() == flat
     assert "first();" in (dest / "sample.c").read_text()
     assert "dispatcher-recovery-report.tsv" in {p.name for p in dest.iterdir()}
-print("DISPATCHER RECOVERY TESTS: 7/7 passed")
+print("DISPATCHER RECOVERY TESTS: 10/10 passed")
 
 # Dispatcher-like text inside comments and literals must never be parsed as code.
 decoy = '''int g(void) {
@@ -58,3 +58,30 @@ decoy = '''int g(void) {
   return 0;
 }'''
 assert module.recover(decoy) == (decoy, 0)
+
+
+# Reconstruct a branching acyclic state graph into structured if/else code.
+branching = """int choose(int flag) {
+  int state = 0;
+  while (1) {
+    switch (state) {
+      case 0: if (flag) { left(); state = 1; } else { right(); state = 2; } break;
+      case 1: return 11; break;
+      case 2: return 22; break;
+    }
+  }
+}
+"""
+branch_out, branch_count = module.recover(branching)
+assert branch_count == 1, (branch_count, branch_out)
+assert "switch (state)" not in branch_out and "while (1)" not in branch_out
+assert "if (flag)" in branch_out and "left();" in branch_out and "right();" in branch_out
+assert branch_out.index("left();") < branch_out.index("return 11;")
+assert branch_out.index("right();") < branch_out.index("return 22;")
+
+# Cyclic and nested branching graphs remain untouched.
+cyclic = branching.replace("state = 2;", "state = 0;")
+assert module.recover(cyclic) == (cyclic, 0)
+nested = branching.replace("if (flag) { left(); state = 1; }",
+                           "if (flag) { if (other) { left(); } state = 1; }")
+assert module.recover(nested) == (nested, 0)

@@ -78,6 +78,66 @@ def mask_noncode(text):
 def integer(value):
     return int(value, 0) if value.lower().startswith("0x") else int(value, 10)
 
+def parse_transition_body(body, state):
+    code = mask_noncode(body)
+    match = re.search(
+        rf"\b{re.escape(state)}\s*=\s*(-?(?:0[xX][0-9a-fA-F]+|\d+))\s*;\s*$",
+        code)
+    if not match:
+        return None
+    prefix = body[:match.start()].rstrip()
+    prefix_code = code[:match.start()]
+    if re.search(rf"\b{re.escape(state)}\b", prefix_code):
+        return None
+    if re.search(r"\b(if|for|while|do|switch|goto|return)\b|[{}]", prefix_code):
+        return None
+    return integer(match.group(1)), prefix
+
+
+def parse_branch(statements, state):
+    code = mask_noncode(statements)
+    found = re.search(r"\bif\s*\(", code)
+    if not found:
+        return None
+    prefix = statements[:found.start()].rstrip()
+    prefix_code = code[:found.start()]
+    if re.search(r"\b(if|for|while|do|switch|goto|return)\b|[{}]", prefix_code):
+        return None
+    open_paren = code.find("(", found.start())
+    close_paren = matching(code, open_paren, "(", ")")
+    if close_paren is None:
+        return None
+    cond = statements[open_paren + 1:close_paren].strip()
+    then_open = close_paren + 1
+    while then_open < len(code) and code[then_open].isspace():
+        then_open += 1
+    if then_open >= len(code) or code[then_open] != "{":
+        return None
+    then_end = matching(code, then_open, "{", "}")
+    if then_end is None:
+        return None
+    pos = then_end + 1
+    while pos < len(code) and code[pos].isspace():
+        pos += 1
+    if not re.match(r"else\b", code[pos:]):
+        return None
+    pos += 4
+    while pos < len(code) and code[pos].isspace():
+        pos += 1
+    if pos >= len(code) or code[pos] != "{":
+        return None
+    else_end = matching(code, pos, "{", "}")
+    if else_end is None or code[else_end + 1:].strip():
+        return None
+    then_transition = parse_transition_body(
+        statements[then_open + 1:then_end], state)
+    else_transition = parse_transition_body(
+        statements[pos + 1:else_end], state)
+    if then_transition is None or else_transition is None:
+        return None
+    return prefix, cond, then_transition, else_transition
+
+
 def recover_loop(source, loop_match):
     loop_open = source.find("{", loop_match.start(), loop_match.end())
     loop_end = matching(source, loop_open)
@@ -109,35 +169,62 @@ def recover_loop(source, loop_match):
         end = labels[i + 1].start() if i + 1 < len(labels) else len(dispatch)
         chunk = dispatch[label.end():end].strip()
         code_chunk = mask_noncode(chunk)
-        if "{" in code_chunk or "}" in code_chunk or re.search(r"\b(if|for|while|do|switch|goto)\b", code_chunk):
-            return None
         if re.search(r"\bcase\b", code_chunk): return None
-        # Case body must end in break; and either a literal state update or terminal return.
         if not re.search(r"\bbreak\s*;\s*$", code_chunk): return None
         statements = re.sub(r"\bbreak\s*;\s*$", "", chunk).strip()
         code_statements = mask_noncode(statements)
         transition = re.search(
             rf"\b{re.escape(state)}\s*=\s*(-?(?:0[xX][0-9a-fA-F]+|\d+))\s*;\s*$",
             code_statements)
-        if transition:
+        if transition and not re.search(r"[{}]|\b(if|for|while|do|switch|goto)\b", code_statements):
             next_state = integer(transition.group(1))
             code = statements[:transition.start()].rstrip()
             if not code: return None
-            cases[key] = (next_state, code)
-        elif re.search(r"\b(return\b[^;]*;|goto\s+[A-Za-z_]\w*\s*;)\s*$", code_statements):
-            cases[key] = (None, statements)
-        else:
-            return None
+            cases[key] = ("linear", next_state, code)
+            continue
+        if re.search(r"\b(return\b[^;]*;|goto\s+[A-Za-z_]\w*\s*;)\s*$", code_statements):
+            if re.search(r"[{}]|\b(if|for|while|do|switch)\b", code_statements): return None
+            cases[key] = ("terminal", None, statements)
+            continue
+        branch = parse_branch(statements, state)
+        if branch is None: return None
+        prefix, condition, then_transition, else_transition = branch
+        if not condition: return None
+        cases[key] = ("branch", prefix, condition, then_transition, else_transition)
+
     if initial not in cases: return None
-    order, seen, current = [], set(), initial
-    while current is not None:
-        if current in seen or current not in cases: return None
-        seen.add(current)
-        nxt, code = cases[current]
-        order.append(code)
-        current = nxt
-    if seen != set(cases): return None
-    replacement = "\n".join(order)
+
+    def render(current, active):
+        if current in active or current not in cases:
+            return None
+        active = active | {current}
+        item = cases[current]
+        kind = item[0]
+        if kind == "terminal":
+            return item[2], {current}
+        if kind == "linear":
+            nxt, code = item[1], item[2]
+            tail = render(nxt, active)
+            if tail is None: return None
+            text, visited = tail
+            return code + "\n" + text, visited | {current}
+        prefix, condition, then_edge, else_edge = item[1:]
+        branches = []
+        visited = {current}
+        for nxt, code in (then_edge, else_edge):
+            tail = render(nxt, active)
+            if tail is None: return None
+            tail_text, tail_seen = tail
+            branches.append(code + ("\n" + tail_text if tail_text else ""))
+            visited |= tail_seen
+        rendered = (prefix + "\n" if prefix else "")
+        rendered += f"if ({condition}) {{\n{branches[0]}\n}} else {{\n{branches[1]}\n}}"
+        return rendered, visited
+
+    result = render(initial, set())
+    if result is None: return None
+    replacement, visited = result
+    if visited != set(cases): return None
     return source[:loop_match.start()] + "{\n" + replacement + "\n}" + source[loop_end + 1:]
 
 def recover(source):
