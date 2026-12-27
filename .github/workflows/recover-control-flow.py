@@ -42,6 +42,11 @@ def eval_node(node):
         left, right = eval_node(node.left), eval_node(node.right)
         # C integer division truncates toward zero; Python's // floors.
         # C remainder is derived from that quotient, not Python's modulo.
+        if isinstance(node.op, (ast.LShift, ast.RShift)):
+            # C signed shifts are undefined for negative operands or counts
+            # outside the type width; right-shifting negatives is implementation-defined.
+            if type(left) is not int or type(right) is not int or left < 0 or not 0 <= right < 32:
+                raise ValueError("undefined or implementation-defined signed shift")
         if type(left) is int and type(right) is int and isinstance(node.op, (ast.Div, ast.Mod)):
             if right == 0:
                 raise ZeroDivisionError("integer division by zero")
