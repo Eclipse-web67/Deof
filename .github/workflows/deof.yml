@@ -163,28 +163,28 @@ jobs:
           assert not module.xor_source_is_plain(b"uggcf://ncv.rknzcyr.pbz", b"https://api.example.com")
           PY
           tmp="$(mktemp -d)"
-          mkdir -p "$tmp/functions"
-          cat > "$tmp/functions/function_1000000.c" <<'EOF'
+          mkdir -p "$tmp/09-ghidra/functions"
+          cat > "$tmp/09-ghidra/functions/function_1000000.c" <<'EOF'
           // FUN_1000000 @1000000
           const char *message = "hello searchable world";
           const char *duplicate = "hello searchable world";
           const char *binary = "\x01\x02\x03\x04";
           EOF
-          cat > "$tmp/functions/function_1000010.c" <<'EOF'
+          cat > "$tmp/09-ghidra/functions/function_1000010.c" <<'EOF'
           // FUN_1000010 @1000010
           void caller(void) {
             FUN_1000000();
             ((void (*)(void))0x1000000)();
           }
           EOF
-          cat > "$tmp/functions/function_1000020.asm" <<'EOF'
+          cat > "$tmp/09-ghidra/functions/function_1000020.asm" <<'EOF'
           ; FUN_1000020 @1000020
           1000020: RET
           EOF
-          cat > "$tmp/functions/_slice-0-ghidra-call-references.tsv" <<'EOF'
+          cat > "$tmp/09-ghidra/functions/_slice-0-ghidra-call-references.tsv" <<'EOF'
           1000010	FUN_1000010	1000000	FUN_1000000	1000014	CALL
           EOF
-          cat > "$tmp/functions/_slice-1-ghidra-call-references.tsv" <<'EOF'
+          cat > "$tmp/09-ghidra/functions/_slice-1-ghidra-call-references.tsv" <<'EOF'
           1000010	FUN_1000010	1000020	FUN_1000020	1000018	CALL
           EOF
           mkdir -p "$tmp/14-binary-decompilation/abc/functions"
@@ -196,6 +196,24 @@ jobs:
           address	name	file	status
           2000000	FUN_2000000	functions/2000000.c	C
           EOF
+          cat > "$tmp/14-binary-decompilation/abc/functions/function_2000000.c" <<'EOF'
+          // FUN_2000000 @2000000
+          void embedded_raw(void) {}
+          EOF
+          mkdir -p "$tmp/13-deobfuscation/control-flow-recovery" "$tmp/13-deobfuscation/dispatcher-recovery"
+          mkdir -p "$tmp/14-binary-decompilation/abc/control-flow-recovery" "$tmp/14-binary-decompilation/abc/dispatcher-recovery"
+          for recovered_dir in "$tmp/13-deobfuscation/control-flow-recovery" "$tmp/13-deobfuscation/dispatcher-recovery"; do
+            cat > "$recovered_dir/function_1000000.c" <<'EOF'
+          // FUN_1000000 @1000000
+          void recovered_primary(void) {}
+          EOF
+          done
+          for recovered_dir in "$tmp/14-binary-decompilation/abc/control-flow-recovery" "$tmp/14-binary-decompilation/abc/dispatcher-recovery"; do
+            cat > "$recovered_dir/function_2000000.c" <<'EOF'
+          // FUN_2000000 @2000000
+          void recovered_embedded(void) {}
+          EOF
+          done
           python3 .github/workflows/build-index.py "$tmp"
           python3 - "$tmp/12-search-index" <<'PY'
           import csv, pathlib, sys
@@ -223,6 +241,15 @@ jobs:
           assert len(binary_functions) == 1, binary_functions
           assert binary_functions[0]["binary"] == "Frameworks/Test.framework/Test", binary_functions
           assert binary_functions[0]["address"] == "2000000", binary_functions
+          recovered = read("recovered-functions.tsv")
+          assert len(recovered) == 4, recovered
+          assert {(row["binary"], row["stage"]) for row in recovered} == {
+              ("primary", "control-flow-recovery"),
+              ("primary", "dispatcher-recovery"),
+              ("Frameworks/Test.framework/Test", "control-flow-recovery"),
+              ("Frameworks/Test.framework/Test", "dispatcher-recovery"),
+          }, recovered
+          assert all(row["address"] in {"1000000", "2000000"} for row in recovered), recovered
           PY
       - name: Verify embedded-binary matrix output is wired
         run: |
