@@ -98,7 +98,13 @@ def symbolic_condition(text, source):
     if not safe(tree):
         return None
     if isinstance(tree, ast.Compare) and len(tree.ops) == 1:
-        if key(tree.left) == key(tree.comparators[0]):
+        operand = tree.left
+        integer_name = (
+            operand.id if isinstance(operand, ast.Name) and re.search(
+                rf"\b(?:u?int(?:8|16|32|64)?_t|u?int|int|unsigned|signed|char|short|long|byte|undefined[1248])\s+{re.escape(operand.id)}\b",
+                source) else None
+        )
+        if integer_name and key(tree.left) == key(tree.comparators[0]):
             if isinstance(tree.ops[0], ast.Eq):
                 return True
             if isinstance(tree.ops[0], ast.NotEq):
