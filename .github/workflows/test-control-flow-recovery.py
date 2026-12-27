@@ -86,7 +86,7 @@ int compute_false(int input) {
 }
 int main(void) {
     for (int i = -2; i <= 2; ++i)
-        printf("%d,%d\\n", compute_true(i), compute_false(i));
+        printf("%d,%d\n", compute_true(i), compute_false(i));
     return 0;
 }
 """
