@@ -83,7 +83,8 @@ def recover_loop(source, loop_match):
     loop_end = matching(source, loop_open)
     if loop_end is None: return None
     body = source[loop_open + 1:loop_end]
-    sm = SWITCH.search(body)
+    code_body = mask_noncode(body)
+    sm = SWITCH.search(code_body)
     if not sm: return None
     switch_open = body.find("{", sm.start(), sm.end())
     switch_end = matching(body, switch_open)
@@ -98,29 +99,32 @@ def recover_loop(source, loop_match):
     if initial_text is None: return None
     initial = integer(initial_text)
     dispatch = body[switch_open + 1:switch_end]
-    labels = list(CASE.finditer(dispatch))
-    if not labels or re.search(r"\bdefault\s*:", dispatch): return None
+    code_dispatch = mask_noncode(dispatch)
+    labels = list(CASE.finditer(code_dispatch))
+    if not labels or re.search(r"\bdefault\s*:", code_dispatch): return None
     cases = {}
     for i, label in enumerate(labels):
         key = integer(label.group(1))
         if key in cases: return None
         end = labels[i + 1].start() if i + 1 < len(labels) else len(dispatch)
         chunk = dispatch[label.end():end].strip()
-        if "{" in chunk or "}" in chunk or re.search(r"\b(if|for|while|do|switch|goto)\b", chunk):
+        code_chunk = mask_noncode(chunk)
+        if "{" in code_chunk or "}" in code_chunk or re.search(r"\b(if|for|while|do|switch|goto)\b", code_chunk):
             return None
-        if re.search(r"\bcase\b", chunk): return None
+        if re.search(r"\bcase\b", code_chunk): return None
         # Case body must end in break; and either a literal state update or terminal return.
-        if not re.search(r"\bbreak\s*;\s*$", chunk): return None
+        if not re.search(r"\bbreak\s*;\s*$", code_chunk): return None
         statements = re.sub(r"\bbreak\s*;\s*$", "", chunk).strip()
+        code_statements = mask_noncode(statements)
         transition = re.search(
             rf"\b{re.escape(state)}\s*=\s*(-?(?:0[xX][0-9a-fA-F]+|\d+))\s*;\s*$",
-            statements)
+            code_statements)
         if transition:
             next_state = integer(transition.group(1))
             code = statements[:transition.start()].rstrip()
             if not code: return None
             cases[key] = (next_state, code)
-        elif re.search(r"\b(return\b[^;]*;|goto\s+[A-Za-z_]\w*\s*;)\s*$", statements):
+        elif re.search(r"\b(return\b[^;]*;|goto\s+[A-Za-z_]\w*\s*;)\s*$", code_statements):
             cases[key] = (None, statements)
         else:
             return None
