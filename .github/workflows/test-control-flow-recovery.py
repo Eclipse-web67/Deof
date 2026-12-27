@@ -15,7 +15,7 @@ cases = [
     ("if (0 && unknown()) { a(); } else { b(); }", " b(); "),
     ("if (runtime_flag) { a(); } else { b(); }", None),
     ("if (x == 0) { a(); }", None),
-    ("if (1) { if (0) { a(); } else { b(); } }", "  if (0) { a(); } else { b(); }  "),
+    ("if (1) { if (0) { a(); } else { b(); } }", "  b();  "),
 ]
 for source, expected in cases:
     recovered, count = module.recover(source)
