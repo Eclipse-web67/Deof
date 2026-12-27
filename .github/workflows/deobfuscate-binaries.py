@@ -288,6 +288,28 @@ def decoded_section_candidates(data):
                 found.append((match.start(), method, "", value, confidence))
     return found
 
+def decoded_section_candidates_chunked(data, chunk_size=1024 * 1024, overlap=64 * 1024):
+    """Scan large sections in overlapping windows without dropping their tail.
+
+    Offsets in the returned records remain relative to the original section.
+    Overlap catches encoded runs that cross a window boundary; duplicate hits
+    are removed by their complete candidate identity.
+    """
+    if chunk_size <= overlap or overlap <= 0:
+        raise ValueError("chunk_size must be greater than a positive overlap")
+    if len(data) <= chunk_size:
+        return decoded_section_candidates(data)
+    found, seen = [], set()
+    step = chunk_size - overlap
+    for start in range(0, len(data), step):
+        chunk = data[start:start + chunk_size]
+        for offset, method, key, value, confidence in decoded_section_candidates(chunk):
+            row = (start + offset, method, key, value, confidence)
+            if row not in seen:
+                seen.add(row)
+                found.append(row)
+    return found
+
 def binaries(parsed):
     if parsed is None:
         return []
@@ -369,11 +391,10 @@ def main():
                     for section in sections:
                         sec_name = str(getattr(section, "name", ""))
                         # Encoded strings are most likely in constant/data sections.
-                        # Skip executable code and very large sections to keep the scan bounded.
+                        # Scan large sections in overlapping windows instead of silently
+                        # excluding them; reserve the expensive XOR sweep for small sections.
                         if not any(token in sec_name.lower() for token in
                                    ("cstring", "const", "cfstring", "objc", "swift", "literal", "data")):
-                            continue
-                        if int(getattr(section, "size", 0)) > 2 * 1024 * 1024:
                             continue
                         try:
                             data = bytes(section.content)
@@ -381,7 +402,9 @@ def main():
                             continue
                         offset = int(getattr(section, "offset", 0))
                         va = int(getattr(section, "virtual_address", 0))
-                        sources = decoded_section_candidates(data)
+                        large_section = len(data) > 2 * 1024 * 1024
+                        sources = (decoded_section_candidates_chunked(data) if large_section
+                                   else decoded_section_candidates(data))
                         # Single-byte XOR is reported only when the decoded text has
                         # strong semantic indicators; arbitrary printable noise is omitted.
                         # Fast prefilter: test each XOR key on a small, evenly sampled
@@ -389,7 +412,7 @@ def main():
                         # printable; this avoids 255 full-section passes in the common case.
                         sample = data[::16][:4096]
                         identity_table = bytes(range(256))
-                        for key in range(1, 256):
+                        for key in range(1, 256) if not large_section else ():
                             translation = bytes(value ^ key for value in range(256))
                             table = bytes.maketrans(identity_table, translation)
                             sampled = sample.translate(table)
