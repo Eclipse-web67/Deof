@@ -8,14 +8,23 @@ FAKE_HOME="$ROOT/home"
 PARTIAL_PATH="Frameworks/Slow.framework/Slow"
 ANALYSIS_PATH="Frameworks/NoScript.framework/NoScript"
 FINALIZE_PATH="Frameworks/Finalize.framework/Finalize"
-mkdir -p "$APP/Frameworks/Slow.framework" "$APP/Frameworks/NoScript.framework" "$APP/Frameworks/Finalize.framework" "$FAKE_HOME/.ghidra/support"
+LARGE_PATH="Frameworks/Large.framework/Large"
+mkdir -p "$APP/Frameworks/Slow.framework" "$APP/Frameworks/NoScript.framework" "$APP/Frameworks/Finalize.framework" "$APP/Frameworks/Large.framework" "$FAKE_HOME/.ghidra/support"
 printf 'fixture' > "$APP/$PARTIAL_PATH"
 printf 'fixture' > "$APP/$ANALYSIS_PATH"
 printf 'fixture' > "$APP/$FINALIZE_PATH"
+truncate -s 60M "$APP/$LARGE_PATH"
 
 cat > "$FAKE_HOME/.ghidra/support/analyzeHeadless" <<'FAKE'
 #!/usr/bin/env bash
 set -Eeuo pipefail
+for ((i=1; i<=$#; i++)); do
+  if [[ "${!i}" == "-analysisTimeoutPerFile" ]]; then
+    next=$((i + 1))
+    printf '%s\\n' "${!next}" > "$DEO_BINARY_OUT/analysis-timeout.txt"
+    break
+  fi
+done
 if [[ "$4" == *"NoScript"* ]]; then
   # Simulate Ghidra timing out before its post-analysis script can run.
   sleep 10
@@ -40,13 +49,14 @@ run_case() {
   mkdir -p "$(dirname "$out")/13-deobfuscation"
   printf 'path\tformat\tarchitecture\tfile_type\tsize\tsha256\tmetadata_status\tencrypted\n%s\tMach-O\tARM64\texecutable\t7\tfixture\tparsed\tfalse\n' "$binary_path" \
     > "$(dirname "$out")/13-deobfuscation/binary-format-inventory.tsv"
-  HOME="$FAKE_HOME" DEO_BINARY_TIMEOUT=1s bash .github/workflows/decompile-bundle-binaries.sh \
+  HOME="$FAKE_HOME" DEO_BINARY_TIMEOUT=1s DEO_LARGE_BINARY_ANALYSIS_TIMEOUT=900 bash .github/workflows/decompile-bundle-binaries.sh \
     "$APP" "Primary" "$out" "$ROOT/$label/projects" "$binary_path"
 }
 
 run_case partial "$PARTIAL_PATH"
 run_case analysis "$ANALYSIS_PATH"
 run_case finalization "$FINALIZE_PATH"
+run_case large "$LARGE_PATH"
 
 python3 - "$ROOT" <<'PY'
 import csv, pathlib, sys
@@ -69,6 +79,7 @@ def read_case(label):
 partial_out, partial, _ = read_case("partial")
 analysis_out, analysis, _ = read_case("analysis")
 final_out, finalization, final_summary = read_case("finalization")
+large_out, large, _ = read_case("large")
 assert partial["status"] == "TIMEOUT_PARTIAL", partial
 assert partial["c_functions"] == "2" and partial["asm_fallback"] == "0", partial
 assert len(list(partial_out.glob("*/functions/*.c"))) == 2
@@ -80,6 +91,7 @@ assert finalization["status"] == "TIMEOUT_FINALIZATION", finalization
 assert finalization["c_functions"] == "2" and finalization["asm_fallback"] == "0", finalization
 assert len(list(final_out.glob("*/functions/*.c"))) == 2
 assert "TIMEOUT_FINALIZATION: 1" in final_summary
+assert (large_out / large["output"] / "analysis-timeout.txt").read_text().strip() == "900"
 PY
 
-echo "PASS: partial, pre-script analysis, and post-functions finalization timeouts are distinguished."
+echo "PASS: timeout classification and large-binary analysis budgeting."
