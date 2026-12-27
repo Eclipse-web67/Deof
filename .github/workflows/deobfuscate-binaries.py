@@ -85,7 +85,7 @@ def json_has_signal(value):
     return False
 
 def useful(value):
-    """Keep only decoded candidates with concrete URL, security, or JSON signals."""
+    """Keep decoded candidates with concrete URL, security, or JSON signals."""
     if URL_CANDIDATE.search(value) or SIGNAL_CANDIDATE.search(value):
         return True
     try:
@@ -93,6 +93,26 @@ def useful(value):
     except (TypeError, ValueError):
         return False
     return isinstance(parsed, (dict, list)) and json_has_signal(parsed)
+
+
+def readable_text_candidate(value):
+    """Recognize plausible decoded prose/identifiers without requiring security keywords.
+
+    This deliberately has a higher lexical bar than ordinary printable ASCII:
+    it avoids promoting random Base64/XOR noise while allowing application text
+    such as feature names, messages, configuration labels, and endpoint paths.
+    """
+    value = value.strip()
+    if len(value) < 8 or not value.isascii() or not value.isprintable():
+        return False
+    letters = [char for char in value if char.isalpha()]
+    if len(letters) < 6 or len(letters) / len(value) < 0.60:
+        return False
+    words = re.findall(r"[A-Za-z]{2,}", value)
+    if len(words) < 2 or max(map(len, words), default=0) < 3:
+        return False
+    vowel_ratio = sum(char.lower() in "aeiou" for char in letters) / len(letters)
+    return 0.18 <= vowel_ratio <= 0.58
 
 def xor_source_is_plain(source, decoded):
     """Reject XOR output when the original bytes are already meaningful text."""
@@ -249,8 +269,9 @@ def decoded_section_candidates(data):
                 value = text_value(decoder(match.group()))
             except (ValueError, UnicodeError, base64.binascii.Error):
                 continue
-            if value and useful(value):
-                found.append((match.start(), method, "", value, "candidate"))
+            if value and (useful(value) or readable_text_candidate(value)):
+                confidence = "candidate" if useful(value) else "low-confidence"
+                found.append((match.start(), method, "", value, confidence))
     for match in PRINTABLE.finditer(data):
         raw = match.group()
         try:
@@ -262,8 +283,9 @@ def decoded_section_candidates(data):
             ("reversed", original[::-1]),
         ):
             value = text_value(decoded.encode("utf-8"))
-            if value and useful(value):
-                found.append((match.start(), method, "", value, "heuristic"))
+            if value and (useful(value) or readable_text_candidate(value)):
+                confidence = "heuristic" if useful(value) else "low-confidence"
+                found.append((match.start(), method, "", value, confidence))
     return found
 
 def binaries(parsed):

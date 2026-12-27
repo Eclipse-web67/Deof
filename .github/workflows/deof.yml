@@ -224,6 +224,22 @@ jobs:
           assert all(row["verification"] == "candidate_only_not_runtime_verified" for row in rows)
           assert all(row["source_line"] and row["encoded_source"] for row in rows)
           assert not any("j֛" in row["decoded_candidate"] or "FlyerLib" in row["decoded_candidate"] for row in rows)
+          # The Mach-O scanner must retain plausible app text even when it has
+          # no URL/security keyword, while still rejecting printable noise.
+          import importlib.util, pathlib, base64
+          spec = importlib.util.spec_from_file_location(
+              "deob", ".github/workflows/deobfuscate-binaries.py")
+          deob = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(deob)
+          phrase = b"feature configuration"
+          encoded = base64.b64encode(phrase)
+          decoded = deob.decoded_section_candidates(
+              encoded + b"\\0" + b"noit arugifnoc erutaef")
+          assert any(row[3] == "feature configuration" for row in decoded), decoded
+          assert deob.readable_text_candidate("feature configuration")
+          assert not deob.readable_text_candidate("xqzv jklp mnbv")
+          assert all(row[4] in ("candidate", "low-confidence", "heuristic")
+                     for row in decoded), decoded
           PY
   test-ghidra-artifact-upload:
     if: github.event_name == 'pull_request'
