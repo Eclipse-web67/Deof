@@ -142,6 +142,16 @@ Read 00-ARCHITECTURE.md first. Results are static-analysis output and may
 contain incomplete or inaccurate decompilation.
 TXT
 
+cat >> "$O/00-ARCHITECTURE.md" <<'TXT'
+14-binary-decompilation/<id>/
+  functions/: raw Ghidra C output for one embedded native executable.
+  control-flow-recovery/: separate conservative branch-recovered C output.
+  dispatcher-recovery/: further separate dispatcher-recovered C output.
+  recovery-summary.tsv: per-binary C file counts for both recovery stages.
+  Original functions/ files are preserved; binaries without C output are skipped.
+
+TXT
+
 {
   echo ""
   echo "## Final bundle statistics"
