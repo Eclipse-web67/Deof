@@ -250,13 +250,14 @@ def constants_before_if(source, if_start):
     if_indent = indent_prefix if not indent_prefix.strip() else ""
     if_scope = brace_scope_at(source, if_start)
     declaration = re.compile(
-        r"(?m)^([ \t]*)(?:const[ \t]+)?int[ \t]+"
-        r"([A-Za-z_]\w*)[ \t]*=[ \t]*([^;\n]+?)[ \t]*;"
+        r"(?:^|[;{}])[ \\t]*(?:const[ \\t]+)?int[ \\t]+"
+        r"([A-Za-z_]\\w*)[ \\t]*=[ \\t]*([^;\\n]+?)[ \\t]*;"
     )
     constants = {}
     for match in declaration.finditer(prefix):
-        indent, name, expression = match.groups()
-        if indent != if_indent or brace_scope_at(source, match.start()) != if_scope:
+        name, expression = match.groups()
+        # Scope is measured at the identifier, after any opening brace.
+        if brace_scope_at(source, match.start(1)) != if_scope:
             continue
         value = literal_integer_value(expression)
         if value is None:
