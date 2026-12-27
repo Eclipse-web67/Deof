@@ -89,6 +89,11 @@ def eval_node(node):
 
 
 def constant_condition(text, constants=None):
+    # Python's `not` binds less tightly than comparisons, unlike C's unary
+    # logical-not operator. Keep unary ! expressions untouched; the dedicated
+    # symbolic-predicate pass handles only its explicitly proven patterns.
+    if re.search(r"!(?!=)", text):
+        return None
     expr = text.strip().replace("&&", " and ").replace("||", " or ")
     expr = expr.replace("!=", " __NE__ ").replace("!", " not ").replace("__NE__", "!=")
     expr = re.sub(r"\btrue\b", "True", expr)
