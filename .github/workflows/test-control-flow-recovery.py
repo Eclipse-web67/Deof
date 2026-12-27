@@ -47,7 +47,7 @@ local_cases = [
     ("int flag = 1; if (flag) { flag = 0; } else { b(); }", None),
     ("int first(void) { int flag = 1; if (flag) { return 7; } else { return 9; } }\n"
      "int second(void) { int flag = 0; return flag; }",
-     "int first(void) { int flag = 1;  return 7; }\n"
+     "int first(void) { int flag = 1;  return 7;  }\n"
      "int second(void) { int flag = 0; return flag; }"),
     ("int f(void) { int flag = 1; { flag = 0; } if (flag) { return 7; } else { return 9; } }", None),
 ]
