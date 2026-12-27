@@ -32,7 +32,20 @@ def eval_node(node):
     if isinstance(node, ast.UnaryOp) and type(node.op) in UNARY:
         return UNARY[type(node.op)](eval_node(node.operand))
     if isinstance(node, ast.BinOp) and type(node.op) in BINOPS:
-        return BINOPS[type(node.op)](eval_node(node.left), eval_node(node.right))
+        left, right = eval_node(node.left), eval_node(node.right)
+        # C integer division truncates toward zero; Python's // floors.
+        # C remainder is defined from that truncated quotient, so its sign
+        # follows the dividend rather than Python's modulo convention.
+        if type(left) is int and type(right) is int and isinstance(node.op, (ast.Div, ast.Mod)):
+            if right == 0:
+                raise ZeroDivisionError("integer division by zero")
+            quotient = abs(left) // abs(right)
+            if (left < 0) != (right < 0):
+                quotient = -quotient
+            if isinstance(node.op, ast.Div):
+                return quotient
+            return left - quotient * right
+        return BINOPS[type(node.op)](left, right)
     if isinstance(node, ast.BoolOp):
         if isinstance(node.op, ast.And):
             for value in node.values:
