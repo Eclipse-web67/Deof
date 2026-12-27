@@ -72,6 +72,10 @@ def eval_node(node):
                 return True
         return False
     if isinstance(node, ast.Compare):
+        # Python treats a < b < c as a chained conjunction; C parses it as
+        # (a < b) < c. Refuse multi-operator comparisons rather than misfold.
+        if len(node.ops) != 1:
+            raise ValueError("chained comparisons have different C semantics")
         left = eval_node(node.left)
         for op, comp in zip(node.ops, node.comparators):
             if type(op) not in CMPOPS:
