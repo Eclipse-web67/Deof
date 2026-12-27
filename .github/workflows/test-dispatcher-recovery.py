@@ -17,7 +17,7 @@ flat = """int f(void) {
     switch (state) {
       case 0: first(); state = 2; break;
       case 1: return 99; break;
-      case 2: second(); return 7; break;
+      case 2: second(); state = 1; break;
     }
   }
 }
