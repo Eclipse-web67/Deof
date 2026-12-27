@@ -45,6 +45,11 @@ local_cases = [
     ("/* int flag = 1; */ if (flag) { a(); } else { b(); }", None),
     ('const char *s = "int flag = 1;"; if (flag) { a(); } else { b(); }', None),
     ("int flag = 1; if (flag) { flag = 0; } else { b(); }", None),
+    ("int first(void) { int flag = 1; if (flag) { return 7; } else { return 9; } }\n"
+     "int second(void) { int flag = 0; return flag; }",
+     "int first(void) { int flag = 1;  return 7;  }\n"
+     "int second(void) { int flag = 0; return flag; }"),
+    ("int f(void) { int flag = 1; { flag = 0; } if (flag) { return 7; } else { return 9; } }", None),
 ]
 for source, expected in local_cases:
     recovered, count = module.recover(source)
@@ -112,7 +117,7 @@ else:
 source = "int diff(int x) { return x; }"
 assert module.recover(source) == (source, 0)
 # Keyword-like text and braces inside comments/strings must never be rewritten.
-source = 'const char *s = "if (0) { fake(); }"; // if (1) { also_fake(); }\\n'
+source = 'const char *s = "if (0) { fake(); }"; // if (1) { also_fake(); }\n'
 assert module.recover(source) == (source, 0)
 source = '/* if (0) { fake(); } */ int f(void) { return 1; }'
 assert module.recover(source) == (source, 0)
