@@ -24,6 +24,7 @@ cases = [
     ("if (3 & 2 == 0) { c_bitwise_precedence(); } else { wrong_precedence(); }", None),
     ("if (3 ^ 2 == 0) { c_xor_precedence(); } else { wrong_precedence(); }", None),
     ("if (3 | 2 == 0) { c_or_precedence(); } else { wrong_precedence(); }", None),
+    ("if (1 // 2\n) { c_line_comment(); } else { wrong_floor_division(); }", None),
     ("if (2 < 1 < 2) { python_chain(); } else { c_parse(); }", None),
     ("if (0 < 1 < 2) { python_chain(); } else { c_parse(); }", None),
     ("if (0x7fffffff + 1) { overflowed(); } else { not_proven(); }", None),
