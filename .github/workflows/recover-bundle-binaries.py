@@ -34,7 +34,7 @@ def main():
               f"{dispatcher_count} dispatcher outputs")
     report = root / "recovery-summary.tsv"
     with report.open("w", newline="", encoding="utf-8") as stream:
-        writer = csv.writer(stream, delimiter="\\t", lineterminator="\\n")
+        writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
         writer.writerow(("binary_id", "input_c_files", "control_flow_c_files",
                          "dispatcher_c_files"))
         writer.writerows(rows)
