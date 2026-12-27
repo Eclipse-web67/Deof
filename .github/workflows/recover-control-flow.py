@@ -91,14 +91,9 @@ def matching(text, start, opening, closing):
 def fold_once(source):
     pos = 0
     while True:
-        start = source.find("if", pos)
+        start = find_if_keyword(source, pos)
         if start < 0:
             return source, False
-        before = source[start - 1] if start else " "
-        after = source[start + 2] if start + 2 < len(source) else " "
-        if (before.isalnum() or before == "_") or (after.isalnum() or after == "_"):
-            pos = start + 2
-            continue
         p = start + 2
         while p < len(source) and source[p].isspace():
             p += 1
