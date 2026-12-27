@@ -46,6 +46,8 @@ jobs:
           bash .github/workflows/test-binary-timeout.sh
       - name: Run known-answer deobfuscation recovery benchmark
         run: python3 .github/workflows/test-known-answer-recovery.py
+      - name: Run known-answer control-flow recovery tests
+        run: python3 .github/workflows/test-control-flow-recovery.py
       - name: Guard embedded function output filenames
         run: |
           python3 - <<'PY'
