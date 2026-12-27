@@ -50,6 +50,8 @@ jobs:
         run: python3 .github/workflows/test-control-flow-recovery.py
       - name: Run known-answer dispatcher recovery tests
         run: python3 .github/workflows/test-dispatcher-recovery.py
+      - name: Test recovery across embedded binary outputs
+        run: python3 .github/workflows/test-recover-bundle-binaries.py
       - name: Guard embedded function output filenames
         run: |
           python3 - <<'PY'
