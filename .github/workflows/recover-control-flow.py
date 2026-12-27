@@ -229,7 +229,7 @@ def constants_before_if(source, if_start):
     if_scope = brace_scope_at(source, if_start)
     declaration = re.compile(
         r"(?m)^([ \t]*)(?:const[ \t]+)?int[ \t]+"
-        r"([A-Za-z_]\w*)[ \t]*=[ \t]*([^;\\n]+?)[ \t]*;"
+        r"([A-Za-z_]\w*)[ \t]*=[ \t]*([^;\n]+?)[ \t]*;"
     )
     constants = {}
     for match in declaration.finditer(prefix):
