@@ -50,3 +50,11 @@ with tempfile.TemporaryDirectory() as tmp:
     assert "first();" in (dest / "sample.c").read_text()
     assert "dispatcher-recovery-report.tsv" in {p.name for p in dest.iterdir()}
 print("DISPATCHER RECOVERY TESTS: 7/7 passed")
+
+# Dispatcher-like text inside comments and literals must never be parsed as code.
+decoy = '''int g(void) {
+  const char *s = "while (1) { switch (state) { case 0: fake(); state = 1; break; } }";
+  /* while (1) { switch (state) { case 0: fake(); state = 1; break; } } */
+  return 0;
+}'''
+assert module.recover(decoy) == (decoy, 0)
