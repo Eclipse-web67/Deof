@@ -26,11 +26,12 @@ for source, expected in cases:
 
 # Prove simple symbolic opaque predicates without evaluating runtime values.
 symbolic_cases = [
-    ("if (x == x) { yes(); } else { no(); }", " yes(); "),
-    ("if (x != x) { no(); } else { yes(); }", " yes(); "),
+    ("int x; if (x == x) { yes(); } else { no(); }", " yes(); "),
+    ("int x; if (x != x) { no(); } else { yes(); }", " yes(); "),
     ("if (x && !x) { no(); } else { yes(); }", " yes(); "),
     ("if (x || !x) { yes(); } else { no(); }", " yes(); "),
-    ("if (x == y) { a(); } else { b(); }", None),
+    ("int x, y; if (x == y) { a(); } else { b(); }", None),
+    ("float x; if (x == x) { a(); } else { b(); }", None),
     ("if (check() == check()) { a(); } else { b(); }", None),
     ("volatile int x; if (x == x) { a(); } else { b(); }", None),
 ]
