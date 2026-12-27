@@ -168,6 +168,7 @@ with (out / "references.tsv").open("w", newline="", encoding="utf-8") as stream:
     "binary-functions.tsv: per-function records from independently decompiled "
     "embedded Mach-O images; kept separate because addresses can overlap.\n"
     "binary-index-summary.txt: count of imported embedded-binary function records.\n\n"
+    "recovered-functions.tsv: separate control-flow and dispatcher recovery views, with source binary and stage.\\n\\n"
     "String filtering removes control/binary-corrupted literals, replacement "
     "characters, punctuation-only values, and trivial repeated-character values. "
     "Strings not emitted in Ghidra C are outside this index.\n"
