@@ -10,7 +10,8 @@ from pathlib import Path
 root = Path(sys.argv[1])
 out = root / "12-search-index"
 out.mkdir(parents=True, exist_ok=True)
-primary_root = root / "09-ghidra"\nsources = sorted(primary_root.rglob("function_*.*"))
+primary_root = root / "09-ghidra"
+sources = sorted(primary_root.rglob("function_*.*"))
 functions = {}
 rows = []
 
@@ -183,7 +184,7 @@ manifest = binary_root / "binary-manifest.tsv"
 binary_labels = {}
 if manifest.is_file():
     with manifest.open(newline="", encoding="utf-8") as stream:
-        for binary in csv.DictReader(stream, delimiter="\\t"):
+        for binary in csv.DictReader(stream, delimiter="\t"):
             binary_labels[binary.get("output", "")] = binary.get("path", "") or binary.get("output", "")
 
 recovered_rows = []
@@ -213,7 +214,7 @@ for stage_dir in stage_dirs:
                                path.relative_to(root).as_posix()))
 
 with (out / "recovered-functions.tsv").open("w", newline="", encoding="utf-8") as stream:
-    writer = csv.writer(stream, delimiter="\\t")
+    writer = csv.writer(stream, delimiter="\t")
     writer.writerow(["binary", "stage", "address", "name", "file"])
     writer.writerows(sorted(recovered_rows))
 
