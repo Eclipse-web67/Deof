@@ -94,6 +94,8 @@ if compiler:
     harness = """
 #include <stdio.h>
 #include <stdlib.h>
+void left(void) {}
+void right(void) {}
 int main(int argc, char **argv) {
   int flag = argc > 1 ? atoi(argv[1]) : 0;
   printf("%d\\n", choose(flag));
