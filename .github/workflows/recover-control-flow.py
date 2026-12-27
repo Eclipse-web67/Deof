@@ -66,18 +66,32 @@ def constant_condition(text):
 
 
 def matching(text, start, opening, closing):
-    depth, quote, escaped = 0, None, False
-    for i in range(start, len(text)):
+    depth, quote, escaped, line_comment, block_comment = 0, None, False, False, False
+    i = start
+    while i < len(text):
         ch = text[i]
-        if quote:
+        nxt = text[i + 1] if i + 1 < len(text) else ""
+        if line_comment:
+            if ch == "\n":
+                line_comment = False
+        elif block_comment:
+            if ch == "*" and nxt == "/":
+                block_comment = False
+                i += 1
+        elif quote:
             if escaped:
                 escaped = False
             elif ch == "\\":
                 escaped = True
             elif ch == quote:
                 quote = None
-            continue
-        if ch in ("'", '"'):
+        elif ch == "/" and nxt == "/":
+            line_comment = True
+            i += 1
+        elif ch == "/" and nxt == "*":
+            block_comment = True
+            i += 1
+        elif ch in ("'", '"'):
             quote = ch
         elif ch == opening:
             depth += 1
@@ -85,7 +99,45 @@ def matching(text, start, opening, closing):
             depth -= 1
             if depth == 0:
                 return i
+        i += 1
     return None
+
+
+def find_if_keyword(text, start):
+    quote, escaped, line_comment, block_comment = None, False, False, False
+    i = start
+    while i < len(text) - 1:
+        ch = text[i]
+        nxt = text[i + 1]
+        if line_comment:
+            if ch == "\n":
+                line_comment = False
+        elif block_comment:
+            if ch == "*" and nxt == "/":
+                block_comment = False
+                i += 1
+        elif quote:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == quote:
+                quote = None
+        elif ch == "/" and nxt == "/":
+            line_comment = True
+            i += 1
+        elif ch == "/" and nxt == "*":
+            block_comment = True
+            i += 1
+        elif ch in ("'", '"'):
+            quote = ch
+        elif text.startswith("if", i):
+            before = text[i - 1] if i else " "
+            after = text[i + 2] if i + 2 < len(text) else " "
+            if not (before.isalnum() or before == "_") and not (after.isalnum() or after == "_"):
+                return i
+        i += 1
+    return -1
 
 
 def fold_once(source):
