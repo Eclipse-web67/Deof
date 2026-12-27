@@ -250,8 +250,8 @@ def constants_before_if(source, if_start):
     if_indent = indent_prefix if not indent_prefix.strip() else ""
     if_scope = brace_scope_at(source, if_start)
     declaration = re.compile(
-        r"(?:^|[;{}])[ \\t]*(?:const[ \\t]+)?int[ \\t]+"
-        r"([A-Za-z_]\\w*)[ \\t]*=[ \\t]*([^;\\n]+?)[ \\t]*;"
+        r"(?:^|[;{}])[ \t]*(?:const[ \t]+)?int[ \t]+"
+        r"([A-Za-z_]\w*)[ \t]*=[ \t]*([^;\n]+?)[ \t]*;"
     )
     constants = {}
     for match in declaration.finditer(prefix):
