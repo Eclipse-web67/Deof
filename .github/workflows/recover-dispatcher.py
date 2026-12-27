@@ -58,7 +58,7 @@ def recover_loop(source, loop_match):
     matches = list(init_re.finditer(before))
     if not matches: return None
     im = matches[-1]
-    initial_text = next((g for g in im.groups() if g is not None), None)
+    initial_text = next((g for g in reversed(im.groups()) if g is not None), None)
     if initial_text is None: return None
     initial = integer(initial_text)
     dispatch = body[switch_open + 1:switch_end]
