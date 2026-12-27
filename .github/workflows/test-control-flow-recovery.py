@@ -24,6 +24,24 @@ for source, expected in cases:
     else:
         assert recovered == expected and count >= 1, (source, recovered, count)
 
+# Propagate only stable, single-assignment local integer values.
+local_cases = [
+    ("int flag = 1; if (flag == 1) { yes(); } else { no(); }",
+     "int flag = 1;  yes(); "),
+    ("int f(void) {\n    int state = 0x2;\n    if (state) { return 7; } else { return 9; }\n}",
+     "int f(void) {\n    int state = 0x2;\n     return 7; \n}"),
+    ("int flag = 1; flag = 0; if (flag) { a(); } else { b(); }", None),
+    ("int flag = 1; mutate(&flag); if (flag) { a(); } else { b(); }", None),
+    ("{ int flag = 1; } if (flag) { a(); } else { b(); }", None),
+    ("int flag = 1; if (flag) { flag = 0; } else { b(); }", None),
+]
+for source, expected in local_cases:
+    recovered, count = module.recover(source)
+    if expected is None:
+        assert recovered == source and count == 0, (source, recovered, count)
+    else:
+        assert recovered == expected and count == 1, (source, recovered, count)
+
 # Prove simple symbolic opaque predicates without evaluating runtime values.
 symbolic_cases = [
     ("int x; if (x == x) { yes(); } else { no(); }", " yes(); "),
@@ -50,4 +68,4 @@ source = 'const char *s = "if (0) { fake(); }"; // if (1) { also_fake(); }\\n'
 assert module.recover(source) == (source, 0)
 source = '/* if (0) { fake(); } */ int f(void) { return 1; }'
 assert module.recover(source) == (source, 0)
-print(f"CONTROL-FLOW KNOWN-ANSWER TESTS: {len(cases) + len(symbolic_cases) + 3}/{len(cases) + len(symbolic_cases) + 3} passed")
+print(f"CONTROL-FLOW KNOWN-ANSWER TESTS: {len(cases) + len(local_cases) + len(symbolic_cases) + 3}/{len(cases) + len(local_cases) + len(symbolic_cases) + 3} passed")
