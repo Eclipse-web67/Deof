@@ -108,10 +108,12 @@ int main(int argc, char **argv) {
         recovered_bin = root / "recovered"
         original_c.write_text(branching + harness)
         recovered_c.write_text(branch_out + harness)
-        subprocess.run([compiler, "-std=c11", "-O0", str(original_c), "-o",
-                        str(original_bin)], check=True, capture_output=True, text=True)
-        subprocess.run([compiler, "-std=c11", "-O0", str(recovered_c), "-o",
-                        str(recovered_bin)], check=True, capture_output=True, text=True)
+        for source_file, binary_file in ((original_c, original_bin),
+                                         (recovered_c, recovered_bin)):
+            compiled = subprocess.run(
+                [compiler, "-std=c11", "-O0", str(source_file), "-o", str(binary_file)],
+                capture_output=True, text=True)
+            assert compiled.returncode == 0, compiled.stderr
         for flag in (0, 1, -1, 7):
             original_value = subprocess.check_output([str(original_bin), str(flag)], text=True)
             recovered_value = subprocess.check_output([str(recovered_bin), str(flag)], text=True)
