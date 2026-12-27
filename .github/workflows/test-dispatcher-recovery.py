@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+"""Known-answer tests for conservative switch-dispatcher recovery."""
+import importlib.util
+import tempfile
+import subprocess
+import sys
+from pathlib import Path
+
+path = Path(".github/workflows/recover-dispatcher.py")
+spec = importlib.util.spec_from_file_location("recover_dispatcher", path)
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+
+flat = """int f(void) {
+  int state = 0;
+  while (1) {
+    switch (state) {
+      case 0: first(); state = 2; break;
+      case 1: return 99; break;
+      case 2: second(); return 7; break;
+    }
+  }
+}
+"""
+out, count = module.recover(flat)
+assert count == 1, (count, out)
+assert out.index("first();") < out.index("second();")
+assert "while (1)" not in out and "switch (state)" not in out
+assert "state = 2;" not in out
+
+# Nonlinear paths, loops, unknown transitions, and incomplete case graphs stay intact.
+unsafe = [
+    flat.replace("state = 2", "state = runtime_next()"),
+    flat.replace("first(); state = 2;", "if (flag) { first(); } state = 2;"),
+    flat.replace("case 1: return 99; break;", "case 1: other(); state = 0; break;"),
+    flat.replace("case 1: return 99; break;", "default: return 99; break;"),
+    flat.replace("case 1: return 99; break;", "case 1: return 99; break;").replace("int state = 0;", "int state = runtime_state();"),
+]
+for source in unsafe:
+    assert module.recover(source) == (source, 0), (source, module.recover(source))
+
+# CLI creates a separate tree and a report; source remains byte-for-byte unchanged.
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp) / "in"
+    dest = Path(tmp) / "out"
+    root.mkdir()
+    (root / "sample.c").write_text(flat)
+    subprocess.run([sys.executable, str(path), str(root), str(dest)], check=True)
+    assert (root / "sample.c").read_text() == flat
+    assert "first();" in (dest / "sample.c").read_text()
+    assert "dispatcher-recovery-report.tsv" in {p.name for p in dest.iterdir()}
+print("DISPATCHER RECOVERY TESTS: 7/7 passed")
