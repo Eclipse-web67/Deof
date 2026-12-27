@@ -23,6 +23,10 @@ fi
 # Rebuild the embedded-binary manifest from isolated per-binary matrix artifacts.
 python3 .github/workflows/merge-binary-manifest.py "$O/14-binary-decompilation"
 
+# Apply the same conservative recovery passes to every completed embedded native binary.
+# Raw per-binary Ghidra C remains untouched under each binary's functions/ directory.
+python3 .github/workflows/recover-bundle-binaries.py "$O/14-binary-decompilation"
+
 # Produce a separate conservative control-flow-recovered view; preserve raw Ghidra C.
 python3 .github/workflows/recover-control-flow.py "$O/09-ghidra" "$O/13-deobfuscation/control-flow-recovery"
 # Recover only provably linear switch-dispatcher flattening into a separate view.
