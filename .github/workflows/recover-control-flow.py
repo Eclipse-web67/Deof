@@ -117,9 +117,56 @@ def brace_scope_at(source, end):
     return tuple(stack)
 
 
+
+def mask_non_code(source):
+    """Blank comments and literals without changing offsets or newlines."""
+    out = list(source)
+    quote = None
+    escaped = line_comment = block_comment = False
+    i = 0
+    while i < len(source):
+        ch = source[i]
+        nxt = source[i + 1] if i + 1 < len(source) else ""
+        if line_comment:
+            if ch == "\n":
+                line_comment = False
+            else:
+                out[i] = " "
+        elif block_comment:
+            if ch == "*" and nxt == "/":
+                out[i] = out[i + 1] = " "
+                block_comment = False
+                i += 1
+            elif ch != "\n":
+                out[i] = " "
+        elif quote:
+            if ch != "\n":
+                out[i] = " "
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == quote:
+                quote = None
+        elif ch == "/" and nxt == "/":
+            out[i] = out[i + 1] = " "
+            line_comment = True
+            i += 1
+        elif ch == "/" and nxt == "*":
+            out[i] = out[i + 1] = " "
+            block_comment = True
+            i += 1
+        elif ch in ("'", '"'):
+            out[i] = " "
+            quote = ch
+        i += 1
+    return "".join(out)
+
+
 def constants_before_if(source, if_start):
     """Find single-assignment int locals in the same lexical block as an if."""
-    prefix = source[:if_start]
+    code = mask_non_code(source)
+    prefix = code[:if_start]
     line_start = source.rfind("\n", 0, if_start) + 1
     indent_prefix = source[line_start:if_start]
     if_indent = indent_prefix if not indent_prefix.strip() else ""
@@ -142,14 +189,14 @@ def constants_before_if(source, if_start):
             continue
         writes = list(re.finditer(
             rf"(?<![=!<>])\b{re.escape(name)}\s*(?:=(?!=)|\+=|-=|\*=|/=|%=|&=|\|=|\^=|<<=|>>=)",
-            source,
+            code,
         ))
         increments = re.search(
             rf"(?:\+\+|--)[ \t]*\b{re.escape(name)}\b|"
             rf"\b{re.escape(name)}\b[ \t]*(?:\+\+|--)",
-            source,
+            code,
         )
-        address_taken = re.search(rf"&[ \t]*\b{re.escape(name)}\b", source)
+        address_taken = re.search(rf"&[ \t]*\b{re.escape(name)}\b", code)
         if len(writes) != 1 or writes[0].start() < match.start() or increments or address_taken:
             continue
         constants[name] = value
