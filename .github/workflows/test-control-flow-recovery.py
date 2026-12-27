@@ -18,6 +18,8 @@ cases = [
     ("if (-5 / 2 == -2) { c_division(); } else { wrong_floor(); }", " c_division(); "),
     ("if (-5 % 2 == -1) { c_remainder(); } else { wrong_modulo(); }", " c_remainder(); "),
     ("if (5 / -2 == -2) { c_negative_divisor(); } else { wrong_division(); }", " c_negative_divisor(); "),
+    ("if (2 < 1 < 2) { python_chain(); } else { c_parse(); }", None),
+    ("if (0 < 1 < 2) { python_chain(); } else { c_parse(); }", None),
     ("if (0x7fffffff + 1) { overflowed(); } else { not_proven(); }", None),
     ("if (0x40000000 * 4) { overflowed(); } else { not_proven(); }", None),
     ("if ((-1 << 1) == -2) { shifted(); } else { not_proven(); }", None),
