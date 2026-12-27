@@ -21,7 +21,7 @@ set -Eeuo pipefail
 for ((i=1; i<=$#; i++)); do
   if [[ "${!i}" == "-analysisTimeoutPerFile" ]]; then
     next=$((i + 1))
-    printf '%s\\n' "${!next}" > "$DEO_BINARY_OUT/analysis-timeout.txt"
+    printf '%s\n' "${!next}" > "$DEO_BINARY_OUT/analysis-timeout.txt"
     break
   fi
 done
