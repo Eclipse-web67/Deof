@@ -39,13 +39,13 @@ def main():
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp)
         source, output = root / "encoded.txt", root / "decoded.tsv"
-        source.write_text("\\n".join(fixtures()) + "\\n", encoding="utf-8")
+        source.write_text("\n".join(fixtures()) + "\n", encoding="utf-8")
         subprocess.run(
             [sys.executable, str(SCRIPT), str(source), str(output)],
             check=True,
         )
         with output.open(newline="", encoding="utf-8") as stream:
-            rows = list(csv.DictReader(stream, delimiter="\\t"))
+            rows = list(csv.DictReader(stream, delimiter="\t"))
 
     recovered = {(row["method"], row["decoded_candidate"]) for row in rows}
     missing = set(CASES.items()) - recovered
