@@ -30,7 +30,7 @@ def detect_format(prefix: bytes) -> str | None:
         return "ELF"
     if prefix.startswith(b"MZ") and len(prefix) >= 64:
         pe_offset = int.from_bytes(prefix[0x3C:0x40], "little")
-        if 0 <= pe_offset <= len(prefix) - 4 and prefix[pe_offset:pe_offset + 4] == b"PE\\0\\0":
+        if 0 <= pe_offset <= len(prefix) - 4 and prefix[pe_offset:pe_offset + 4] == b"PE\0\0":
             return "PE"
     return None
 
