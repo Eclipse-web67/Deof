@@ -240,6 +240,17 @@ jobs:
           assert not deob.readable_text_candidate("xqzv jklp mnbv")
           assert all(row[4] in ("candidate", "low-confidence", "heuristic")
                      for row in decoded), decoded
+          # A candidate crossing a chunk boundary must retain its original offset.
+          boundary_payload = b"\x00" * 110 + base64.b64encode(b"large section phrase") + b"\x00" * 200
+          boundary_rows = deob.decoded_section_candidates_chunked(
+              boundary_payload, chunk_size=128, overlap=32)
+          assert any(row[0] == 110 and row[3] == "large section phrase"
+                     for row in boundary_rows), boundary_rows
+          # Sections larger than the former 2 MiB cutoff must still be scanned.
+          large_payload = (b"\x00" * (2 * 1024 * 1024 + 19)
+                           + base64.b64encode(b"candidate beyond old limit"))
+          large_rows = deob.decoded_section_candidates_chunked(large_payload)
+          assert any(row[3] == "candidate beyond old limit" for row in large_rows), large_rows
           PY
   test-ghidra-artifact-upload:
     if: github.event_name == 'pull_request'
