@@ -276,7 +276,7 @@ def constants_before_if(source, if_start):
         address_taken = matches_in_scope(
             code, rf"&[ \t]*\b{re.escape(name)}\b", if_scope
         )
-        if len(writes) != 1 or writes[0].start() < match.start() or increments or address_taken:
+        if len(writes) != 1 or increments or address_taken:
             continue
         constants[name] = value
     return constants
