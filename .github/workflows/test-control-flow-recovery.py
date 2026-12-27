@@ -77,12 +77,12 @@ if compiler:
     semantic_source = r"""
 #include <stdio.h>
 int compute_true(int input) {
-    int selector = (2 * 3) - 5;
-    if (selector) { return input + 7; } else { return input - 9; }
+    int true_selector = (2 * 3) - 5;
+    if (true_selector) { return input + 7; } else { return input - 9; }
 }
 int compute_false(int input) {
-    int selector = (3 * 2) - 6;
-    if (selector) { return input + 11; } else { return input - 13; }
+    int false_selector = (3 * 2) - 6;
+    if (false_selector) { return input + 11; } else { return input - 13; }
 }
 int main(void) {
     for (int i = -2; i <= 2; ++i)
