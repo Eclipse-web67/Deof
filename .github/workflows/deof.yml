@@ -383,7 +383,7 @@ jobs:
           import csv, hashlib, json
           primary = open("wp/an.txt", encoding="utf-8").read().strip()
           items, seen = [], set()
-          with open("wp/out/13-deobfuscation/mach-o-inventory.tsv", newline="", encoding="utf-8") as stream:
+          with open("wp/out/13-deobfuscation/binary-format-inventory.tsv", newline="", encoding="utf-8") as stream:
               for row in csv.DictReader(stream, delimiter="\t"):
                   path = row.get("path", "")
                   if not path or path == primary or path in seen:
@@ -420,7 +420,7 @@ jobs:
         with:
           name: 1-Full-App-Bundle
           path: wp/full
-      - name: Decompile one embedded Mach-O image
+      - name: Decompile one embedded native executable (Mach-O, ELF, or PE)
         run: bash .github/workflows/decompile-bundle-binaries.sh "$PWD/wp/full" "$APP_NAME" "$PWD/wp/out/14-binary-decompilation" "$PWD/wp/ghidra-binaries" "$DEO_BINARY_PATH"
         env:
           APP_NAME: ${{ needs.prepare.outputs.an }}
