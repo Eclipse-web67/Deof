@@ -7,11 +7,11 @@ PROJECTS="${4:?Ghidra project directory}"
 FILTER="${5:-}"
 MAX_CPU="${DEO_MAX_CPU:-1}"
 BINARY_TIMEOUT="${DEO_BINARY_TIMEOUT:-20m}"
-INV="$(dirname "$OUT")/13-deobfuscation/mach-o-inventory.tsv"
+INV="$(dirname "$OUT")/13-deobfuscation/binary-format-inventory.tsv"
 GHIDRA="$HOME/.ghidra/support/analyzeHeadless"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 mkdir -p "$OUT" "$PROJECTS"
-[[ -s "$INV" ]] || { echo "Missing Mach-O inventory: $INV" >&2; exit 1; }
+[[ -s "$INV" ]] || { echo "Missing native-binary inventory: $INV" >&2; exit 1; }
 [[ -x "$GHIDRA" ]] || { echo "Ghidra headless not found: $GHIDRA" >&2; exit 1; }
 
 if [[ -n "$FILTER" ]]; then
@@ -42,7 +42,7 @@ process_binary() {
     return 0
   fi
 
-  echo "Decompiling bundled Mach-O: $path"
+  echo "Decompiling bundled native binary: $path"
   rc=0
   if DEO_BINARY_OUT="$dest" timeout --signal=TERM --kill-after=30s "$BINARY_TIMEOUT" "$GHIDRA" "$PROJECTS" "$project" \
       -import "$binary" -overwrite -max-cpu "$MAX_CPU" -analysisTimeoutPerFile 1200 \

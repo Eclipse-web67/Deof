@@ -114,7 +114,10 @@ file "$BIN" | grep -q 'Mach-O' || { echo "ERROR: App executable is not a Mach-O 
 echo "$AN" > "$W/an.txt"
 echo "App: $AN | Binary size: $(du -h "$BIN" | cut -f1)"
 
-# Inventory all Mach-O images in the bundle and recover conservative static string candidates.
+# Inventory every recognized native format for cross-platform analysis planning.
+python3 .github/workflows/detect-binaries.py "$AD" "$O/13-deobfuscation/binary-format-inventory.tsv"
+
+# Keep the Mach-O-specific metadata and conservative static string analysis.
 python3 .github/workflows/deobfuscate-binaries.py "$AD" "$O/13-deobfuscation"
 
 # Start the expensive primary Ghidra import while independent bundle metadata is extracted.
