@@ -90,7 +90,6 @@ int main(void) {
     return 0;
 }
 """
-    print("LOCAL-CONSTANT DEBUG:", module.literal_integer_value("(2 * 3) - 5"), module.constants_before_if(semantic_source, semantic_source.index("if (true_selector)")))
     semantic_recovered, semantic_count = module.recover(semantic_source)
     assert semantic_count == 2, (semantic_count, semantic_recovered)
     with tempfile.TemporaryDirectory() as temp:
