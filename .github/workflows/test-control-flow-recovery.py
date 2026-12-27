@@ -28,6 +28,12 @@ for source, expected in cases:
 local_cases = [
     ("int flag = 1; if (flag == 1) { yes(); } else { no(); }",
      "int flag = 1;  yes(); "),
+    ("int flag = (2 * 3) - 5; if (flag) { yes(); } else { no(); }",
+     "int flag = (2 * 3) - 5;  yes(); "),
+    ("int flag = 0x10 >> 2; if (flag == 4) { yes(); } else { no(); }",
+     "int flag = 0x10 >> 2;  yes(); "),
+    ("int flag = 0x7fffffff + 1; if (flag) { a(); } else { b(); }", None),
+    ("int flag = 4 / 2; if (flag) { a(); } else { b(); }", None),
     ("int f(void) {\n    int state = 0x2;\n    if (state) { return 7; } else { return 9; }\n}",
      "int f(void) {\n    int state = 0x2;\n     return 7; \n}"),
     ("int flag = 1; flag = 0; if (flag) { a(); } else { b(); }", None),
