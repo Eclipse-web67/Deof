@@ -24,6 +24,24 @@ for source, expected in cases:
     else:
         assert recovered == expected and count >= 1, (source, recovered, count)
 
+# Prove simple symbolic opaque predicates without evaluating runtime values.
+symbolic_cases = [
+    ("int x; if (x == x) { yes(); } else { no(); }", " yes(); "),
+    ("int x; if (x != x) { no(); } else { yes(); }", " yes(); "),
+    ("if (x && !x) { no(); } else { yes(); }", " yes(); "),
+    ("if (x || !x) { yes(); } else { no(); }", " yes(); "),
+    ("int x, y; if (x == y) { a(); } else { b(); }", None),
+    ("float x; if (x == x) { a(); } else { b(); }", None),
+    ("if (check() == check()) { a(); } else { b(); }", None),
+    ("volatile int x; if (x == x) { a(); } else { b(); }", None),
+]
+for source, expected in symbolic_cases:
+    recovered, count = module.recover(source)
+    if expected is None:
+        assert recovered == source and count == 0, (source, recovered, count)
+    else:
+        assert recovered.endswith(expected) or recovered == expected, (source, recovered, count)
+
 # Never interpret a function name containing "if" as a statement.
 source = "int diff(int x) { return x; }"
 assert module.recover(source) == (source, 0)
@@ -32,4 +50,4 @@ source = 'const char *s = "if (0) { fake(); }"; // if (1) { also_fake(); }\\n'
 assert module.recover(source) == (source, 0)
 source = '/* if (0) { fake(); } */ int f(void) { return 1; }'
 assert module.recover(source) == (source, 0)
-print(f"CONTROL-FLOW KNOWN-ANSWER TESTS: {len(cases) + 3}/{len(cases) + 3} passed")
+print(f"CONTROL-FLOW KNOWN-ANSWER TESTS: {len(cases) + len(symbolic_cases) + 3}/{len(cases) + len(symbolic_cases) + 3} passed")
