@@ -7,6 +7,9 @@ PROJECTS="${4:?Ghidra project directory}"
 FILTER="${5:-}"
 MAX_CPU="${DEO_MAX_CPU:-1}"
 BINARY_TIMEOUT="${DEO_BINARY_TIMEOUT:-20m}"
+LARGE_BINARY_THRESHOLD_BYTES="${DEO_LARGE_BINARY_THRESHOLD_BYTES:-52428800}"
+DEFAULT_ANALYSIS_TIMEOUT="${DEO_ANALYSIS_TIMEOUT_PER_FILE:-1200}"
+LARGE_BINARY_ANALYSIS_TIMEOUT="${DEO_LARGE_BINARY_ANALYSIS_TIMEOUT:-900}"
 INV="$(dirname "$OUT")/13-deobfuscation/binary-format-inventory.tsv"
 GHIDRA="$HOME/.ghidra/support/analyzeHeadless"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -30,7 +33,7 @@ expected=0
 process_binary() {
   local path="$1" arch="$2" encrypted="$3" safe="$4"
   local dest="$OUT/$safe" binary="$APP/$path" project="binary_$safe"
-  local c_count asm_count status rc index_count all_functions_processed
+  local c_count asm_count status rc index_count all_functions_processed binary_size analysis_timeout
   mkdir -p "$dest/functions"
 
   if [[ "$encrypted" == "true" ]]; then
@@ -42,10 +45,15 @@ process_binary() {
     return 0
   fi
 
-  echo "Decompiling bundled native binary: $path"
+  binary_size="$(stat -c %s "$binary")"
+  analysis_timeout="$DEFAULT_ANALYSIS_TIMEOUT"
+  if (( binary_size >= LARGE_BINARY_THRESHOLD_BYTES )); then
+    analysis_timeout="$LARGE_BINARY_ANALYSIS_TIMEOUT"
+  fi
+  echo "Decompiling bundled native binary: $path ($(numfmt --to=iec-i --suffix=B "$binary_size")); Ghidra per-file analysis budget: ${analysis_timeout}s; total budget: $BINARY_TIMEOUT"
   rc=0
   if DEO_BINARY_OUT="$dest" timeout --signal=TERM --kill-after=30s "$BINARY_TIMEOUT" "$GHIDRA" "$PROJECTS" "$project" \
-      -import "$binary" -overwrite -max-cpu "$MAX_CPU" -analysisTimeoutPerFile 1200 \
+      -import "$binary" -overwrite -max-cpu "$MAX_CPU" -analysisTimeoutPerFile "$analysis_timeout" \
       -scriptPath "$SCRIPT_DIR" -postScript DeofBinary.java > "$dest/ghidra.log" 2>&1; then
     rc=0
   else
