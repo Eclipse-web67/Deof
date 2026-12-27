@@ -67,7 +67,7 @@ def constant_condition(text, constants=None):
             def visit_Name(self, node):
                 if constants and node.id in constants:
                     return ast.copy_location(ast.Constant(value=constants[node.id]), node)
-                raise ValueError("unknown identifier")
+                return node
 
         tree = SubstituteConstants().visit(tree)
         return bool(eval_node(tree.body))
@@ -120,8 +120,9 @@ def brace_scope_at(source, end):
 def constants_before_if(source, if_start):
     """Find single-assignment int locals in the same lexical block as an if."""
     prefix = source[:if_start]
-    if_indent_match = re.search(r"(?m)^([ \t]*)if\b", source[if_start:])
-    if_indent = if_indent_match.group(1) if if_indent_match else ""
+    line_start = source.rfind("\n", 0, if_start) + 1
+    indent_prefix = source[line_start:if_start]
+    if_indent = indent_prefix if not indent_prefix.strip() else ""
     if_scope = brace_scope_at(source, if_start)
     declaration = re.compile(
         r"(?m)^([ \t]*)(?:const[ \t]+)?int[ \t]+"
