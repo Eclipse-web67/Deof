@@ -40,6 +40,12 @@ def eval_node(node):
         return checked_signed_int(UNARY[type(node.op)](eval_node(node.operand)))
     if isinstance(node, ast.BinOp) and type(node.op) in BINOPS:
         left, right = eval_node(node.left), eval_node(node.right)
+        # C promotes _Bool operands (including true/false and comparison
+        # results) to int for arithmetic; Python otherwise keeps bool values.
+        if type(left) is bool:
+            left = int(left)
+        if type(right) is bool:
+            right = int(right)
         # C integer division truncates toward zero; Python's // floors.
         # C remainder is derived from that quotient, not Python's modulo.
         if isinstance(node.op, (ast.LShift, ast.RShift)):
