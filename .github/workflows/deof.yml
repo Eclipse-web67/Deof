@@ -66,19 +66,19 @@ jobs:
               "detect", ".github/workflows/detect-binaries.py")
           module = importlib.util.module_from_spec(spec)
           spec.loader.exec_module(module)
-          assert module.detect_format(b"\\x7fELF" + b"\\0" * 60) == "ELF"
-          assert module.detect_format(bytes.fromhex("feedfacf") + b"\\0" * 60) == "Mach-O"
+          assert module.detect_format(b"\x7fELF" + b"\0" * 60) == "ELF"
+          assert module.detect_format(bytes.fromhex("feedfacf") + b"\0" * 60) == "Mach-O"
           pe = bytearray(256)
           pe[:2] = b"MZ"
           pe[0x3c:0x40] = (0x80).to_bytes(4, "little")
-          pe[0x80:0x84] = b"PE\\0\\0"
+          pe[0x80:0x84] = b"PE\0\0"
           assert module.detect_format(bytes(pe)) == "PE"
-          assert module.detect_format(b"MZ" + b"\\0" * 62) is None
+          assert module.detect_format(b"MZ" + b"\0" * 62) is None
           assert module.detect_format(b"not an executable") is None
           with tempfile.TemporaryDirectory() as temp:
               root = pathlib.Path(temp) / "bundle"
               root.mkdir()
-              (root / "linux-bin").write_bytes(b"\\x7fELF" + b"\\0" * 60)
+              (root / "linux-bin").write_bytes(b"\x7fELF" + b"\0" * 60)
               (root / "windows-bin").write_bytes(bytes(pe))
               (root / "ordinary.txt").write_text("not a binary")
               output = pathlib.Path(temp) / "inventory.tsv"
@@ -88,7 +88,7 @@ jobs:
               subprocess.run([sys.executable, ".github/workflows/detect-binaries.py",
                               str(root), str(output)], check=True)
               with output.open(newline="") as stream:
-                  rows = list(csv.DictReader(stream, delimiter="\\t"))
+                  rows = list(csv.DictReader(stream, delimiter="\t"))
               assert {row["format"] for row in rows} == {"ELF", "PE"}, rows
               assert len(rows) == 2, rows
               assert all(row["sha256"] and row["size"] for row in rows), rows
@@ -132,7 +132,7 @@ jobs:
           assert module.library_name(Library()) == "@rpath/example.dylib"
           import base64
           target = b"https://api.example.com/config"
-          fixtures = b"\\0".join([
+          fixtures = b"\0".join([
               base64.b64encode(target),
               base64.urlsafe_b64encode(target),
               b"%68%74%74%70%73%3A%2F%2F%61%70%69%2E%65%78%61%6D%70%6C%65%2E%63%6F%6D",
@@ -272,7 +272,7 @@ jobs:
           phrase = b"feature configuration"
           encoded = base64.b64encode(phrase)
           decoded = deob.decoded_section_candidates(
-              encoded + b"\\0" + b"noit arugifnoc erutaef")
+              encoded + b"\0" + b"noit arugifnoc erutaef")
           assert any(row[3] == "feature configuration" for row in decoded), decoded
           assert deob.readable_text_candidate("feature configuration")
           assert not deob.readable_text_candidate("xqzv jklp mnbv")
