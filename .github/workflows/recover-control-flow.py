@@ -7,6 +7,7 @@ unchanged. Original Ghidra output is never overwritten.
 """
 import ast
 import operator
+import re
 import sys
 from pathlib import Path
 
@@ -63,6 +64,60 @@ def constant_condition(text):
         return bool(eval_node(tree.body))
     except (SyntaxError, ValueError, TypeError, ZeroDivisionError, OverflowError):
         return None
+
+
+
+
+def symbolic_condition(text, source):
+    """Prove a tiny set of side-effect-free symbolic tautologies/contradictions."""
+    expr = text.strip().replace("&&", " and ").replace("||", " or ")
+    expr = expr.replace("!=", " __NE__ ").replace("!", " not ").replace("__NE__", "!=")
+    try:
+        tree = ast.parse(expr, mode="eval").body
+    except SyntaxError:
+        return None
+
+    def safe(node):
+        if isinstance(node, ast.Name):
+            # A volatile object can change between repeated reads.
+            pattern = rf"\bvolatile\b[^;{{}}]*\b{re.escape(node.id)}\b"
+            return not re.search(pattern, source)
+        if isinstance(node, ast.Constant) and type(node.value) in (int, bool):
+            return True
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
+            return safe(node.operand)
+        if isinstance(node, ast.BoolOp):
+            return all(safe(item) for item in node.values)
+        if isinstance(node, ast.Compare):
+            return safe(node.left) and all(safe(item) for item in node.comparators)
+        return False
+
+    def key(node):
+        return ast.dump(node, annotate_fields=True, include_attributes=False)
+
+    if not safe(tree):
+        return None
+    if isinstance(tree, ast.Compare) and len(tree.ops) == 1:
+        if key(tree.left) == key(tree.comparators[0]):
+            if isinstance(tree.ops[0], ast.Eq):
+                return True
+            if isinstance(tree.ops[0], ast.NotEq):
+                return False
+    if isinstance(tree, ast.BoolOp):
+        keys = {key(item) for item in tree.values}
+        negated = {
+            key(item.operand) for item in tree.values
+            if isinstance(item, ast.UnaryOp) and isinstance(item.op, ast.Not)
+        }
+        plain = {
+            key(item) for item in tree.values
+            if not (isinstance(item, ast.UnaryOp) and isinstance(item.op, ast.Not))
+        }
+        if keys & negated:
+            return isinstance(tree.op, ast.Or)
+        if len(plain) == 1 and len(tree.values) == 2 and negated:
+            return isinstance(tree.op, ast.Or)
+    return None
 
 
 def matching(text, start, opening, closing):
@@ -155,7 +210,10 @@ def fold_once(source):
         pend = matching(source, p, "(", ")")
         if pend is None:
             return source, False
-        decision = constant_condition(source[p + 1:pend])
+        condition = source[p + 1:pend]
+        decision = constant_condition(condition)
+        if decision is None:
+            decision = symbolic_condition(condition, source)
         if decision is None:
             pos = pend + 1
             continue
