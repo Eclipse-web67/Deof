@@ -163,6 +163,62 @@ def mask_non_code(source):
     return "".join(out)
 
 
+
+def literal_integer_value(expression):
+    """Evaluate a small, overflow-checked integer expression with C-like bounds."""
+    try:
+        tree = ast.parse(expression.strip(), mode="eval")
+    except SyntaxError:
+        return None
+
+    def evaluate(node):
+        if isinstance(node, ast.Constant) and type(node.value) is int:
+            value = node.value
+        elif isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
+            operand = evaluate(node.operand)
+            value = operand if isinstance(node.op, ast.UAdd) else -operand
+        elif isinstance(node, ast.BinOp):
+            left, right = evaluate(node.left), evaluate(node.right)
+            if isinstance(node.op, ast.Add):
+                value = left + right
+            elif isinstance(node.op, ast.Sub):
+                value = left - right
+            elif isinstance(node.op, ast.Mult):
+                value = left * right
+            elif isinstance(node.op, ast.BitAnd):
+                if left < 0 or right < 0:
+                    raise ValueError("negative bitwise operand")
+                value = left & right
+            elif isinstance(node.op, ast.BitOr):
+                if left < 0 or right < 0:
+                    raise ValueError("negative bitwise operand")
+                value = left | right
+            elif isinstance(node.op, ast.BitXor):
+                if left < 0 or right < 0:
+                    raise ValueError("negative bitwise operand")
+                value = left ^ right
+            elif isinstance(node.op, ast.LShift):
+                if left < 0 or not 0 <= right <= 31:
+                    raise ValueError("unsupported left shift")
+                value = left << right
+            elif isinstance(node.op, ast.RShift):
+                if left < 0 or not 0 <= right <= 31:
+                    raise ValueError("unsupported right shift")
+                value = left >> right
+            else:
+                raise ValueError("unsupported integer operator")
+        else:
+            raise ValueError("not a literal integer expression")
+        if not -(2**31) <= value <= 2**31 - 1:
+            raise ValueError("signed 32-bit overflow")
+        return value
+
+    try:
+        return evaluate(tree.body)
+    except (ValueError, TypeError, OverflowError):
+        return None
+
+
 def constants_before_if(source, if_start):
     """Find single-assignment int locals in the same lexical block as an if."""
     code = mask_non_code(source)
@@ -173,19 +229,15 @@ def constants_before_if(source, if_start):
     if_scope = brace_scope_at(source, if_start)
     declaration = re.compile(
         r"(?m)^([ \t]*)(?:const[ \t]+)?int[ \t]+"
-        r"([A-Za-z_]\w*)[ \t]*=[ \t]*"
-        r"(-?(?:0[xX][0-9A-Fa-f]+|[0-9]+))[ \t]*;"
+        r"([A-Za-z_]\w*)[ \t]*=[ \t]*([^;\\n]+?)[ \t]*;"
     )
     constants = {}
     for match in declaration.finditer(prefix):
-        indent, name, token = match.groups()
+        indent, name, expression = match.groups()
         if indent != if_indent or brace_scope_at(source, match.start()) != if_scope:
             continue
-        try:
-            value = int(token, 16 if token.lstrip("-").lower().startswith("0x") else 10)
-        except ValueError:
-            continue
-        if not -(2**31) <= value <= 2**31 - 1:
+        value = literal_integer_value(expression)
+        if value is None:
             continue
         writes = list(re.finditer(
             rf"(?<![=!<>])\b{re.escape(name)}\s*(?:=(?!=)|\+=|-=|\*=|/=|%=|&=|\|=|\^=|<<=|>>=)",
