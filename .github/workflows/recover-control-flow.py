@@ -215,8 +215,9 @@ def mask_non_code(source):
 
 
 
-def literal_integer_value(expression):
-    """Evaluate a small, overflow-checked integer expression with C-like bounds."""
+def literal_integer_value(expression, constants=None):
+    """Evaluate a bounded integer expression using already-proven local constants."""
+    constants = constants or {}
     try:
         tree = ast.parse(expression.strip(), mode="eval")
     except SyntaxError:
@@ -225,6 +226,8 @@ def literal_integer_value(expression):
     def evaluate(node):
         if isinstance(node, ast.Constant) and type(node.value) is int:
             value = node.value
+        elif isinstance(node, ast.Name) and node.id in constants:
+            value = constants[node.id]
         elif isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
             operand = evaluate(node.operand)
             value = operand if isinstance(node.op, ast.UAdd) else -operand
@@ -309,7 +312,8 @@ def constants_before_if(source, if_start):
         # Scope is measured at the identifier, after any opening brace.
         if brace_scope_at(source, match.start(1)) != if_scope:
             continue
-        value = literal_integer_value(expression)
+        # Visit declarations in source order to support proven constant chains.
+        value = literal_integer_value(expression, constants)
         if value is None:
             continue
         # Writes in other functions cannot mutate this local. Nested blocks
